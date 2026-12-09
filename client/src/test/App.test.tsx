@@ -237,6 +237,42 @@ describe('OutboxRelay operations console', () => {
     expect(screen.getAllByText(/^1 of 4 attempts/).length).toBeGreaterThan(0);
   });
 
+  it('previews what the edited policy does before it is applied', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('98.3%');
+    const preview = screen.getByRole('heading', { name: 'What this policy does' }).parentElement!;
+    const value = (term: string) => within(preview).getByText(term).nextElementSibling;
+    expect(value('Longest outage an event rides out')).toHaveTextContent('6 s');
+    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('12.5%');
+    expect(value('Attempts per event when half fail')).toHaveTextContent('1.75');
+
+    const attempts = screen.getByLabelText('Attempt limit');
+    await user.clear(attempts);
+    await user.type(attempts, '5');
+    // 2 + 4 + 8 + 16 s; half of deliveries failing five times in a row is 1 in 32.
+    expect(value('Longest outage an event rides out')).toHaveTextContent('30 s');
+    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('3.1%');
+    expect(value('Attempts per event when half fail')).toHaveTextContent('1.94');
+    expect(calledWith('POST', '/outbox/retry-policy')).toHaveLength(0);
+
+    const max = screen.getByLabelText('Longest delay (ms)');
+    await user.clear(max);
+    expect(within(preview).getByText(/Enter whole numbers within the limits/)).toBeInTheDocument();
+    await user.type(max, '1000');
+    expect(within(preview).getByText(/with the longest delay at least the first/)).toBeInTheDocument();
+    await user.clear(max);
+    await user.type(max, '600000');
+    // 2 + 4 + 8 + 16 s again: the cap is above every delay.
+    expect(value('Longest outage an event rides out')).toHaveTextContent('30 s');
+
+    await user.clear(attempts);
+    await user.type(attempts, '10');
+    // 2 + 4 + ... + 512 s = 1022 s.
+    expect(value('Longest outage an event rides out')).toHaveTextContent('17 min');
+    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('0.1%');
+  });
+
   it('restores the default retry policy', async () => {
     mockStats.retryPolicy = { maxAttempts: 5, backoffBaseMs: 1000, backoffMaxMs: 30000 };
     const user = userEvent.setup();

@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import type { BrokerFaultConfig, OutboxEvent, PollCycleResult, RetryPolicy } from '../../../shared/types.js';
-import { RETRY_POLICY_LIMITS, retrySchedule } from '../../../shared/outbox-logic.js';
+import {
+  PARTIAL_FAILURE_PERCENT,
+  RETRY_POLICY_LIMITS,
+  applyRetryPolicy,
+  retryOutcome,
+  retrySchedule,
+  validateRetryPolicy,
+} from '../../../shared/outbox-logic.js';
 import { resetRetryPolicy, updateBrokerFault, updateRetryPolicy } from '../services/index.js';
 import { formatClock } from '../utils/format.js';
 
@@ -35,6 +42,34 @@ export function describeRetryPolicy(policy: RetryPolicy): string {
 
 type PolicyDraft = Record<keyof RetryPolicy, string>;
 
+/** The policy the form would save, or null while a field is empty, out of range or the cap is below the first delay. */
+export function draftPolicy(draft: PolicyDraft, saved: RetryPolicy): RetryPolicy | null {
+  try {
+    const patch = validateRetryPolicy({
+      maxAttempts: Number(draft.maxAttempts),
+      backoffBaseMs: Number(draft.backoffBaseMs),
+      backoffMaxMs: Number(draft.backoffMaxMs),
+    });
+    return applyRetryPolicy(saved, patch);
+  } catch {
+    return null;
+  }
+}
+
+/** A wait in seconds below two minutes, in minutes below two hours, in hours above. */
+export function formatWait(ms: number): string {
+  const seconds = ms / 1000;
+  if (seconds < 120) return `${Number(seconds.toFixed(1))} s`;
+  if (seconds < 7200) return `${Number((seconds / 60).toFixed(1))} min`;
+  return `${Number((seconds / 3600).toFixed(1))} h`;
+}
+
+/** A share of events as a percentage with one decimal; a tiny nonzero share is not shown as 0%. */
+export function formatShare(share: number): string {
+  if (share > 0 && share < 0.0005) return '< 0.1%';
+  return `${Number((share * 100).toFixed(1))}%`;
+}
+
 const toDraft = (policy: RetryPolicy): PolicyDraft => ({
   maxAttempts: String(policy.maxAttempts),
   backoffBaseMs: String(policy.backoffBaseMs),
@@ -57,6 +92,8 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
   const [isSavingPolicy, setIsSavingPolicy] = useState(false);
   const [policyMessage, setPolicyMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const { maxAttempts, backoffBaseMs, backoffMaxMs } = retryPolicy;
+  const previewPolicy = draftPolicy(policyDraft, retryPolicy);
+  const preview = previewPolicy && retryOutcome(previewPolicy, PARTIAL_FAILURE_PERCENT);
 
   useEffect(() => {
     setSelectedMode(currentMode);
@@ -193,6 +230,34 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
                 />
               </div>
             ))}
+          </div>
+          <div className="policy-preview">
+            <h4 className="field-label">What this policy does</h4>
+            {preview ? (
+              <>
+                <dl className="result-list preview-list">
+                  <div>
+                    <dt>Longest outage an event rides out</dt>
+                    <dd>{formatWait(preview.retryWindowMs)}</dd>
+                  </div>
+                  <div>
+                    <dt>Dead-lettered when half of deliveries fail</dt>
+                    <dd>{formatShare(preview.deadLetterShare)}</dd>
+                  </div>
+                  <div>
+                    <dt>Attempts per event when half fail</dt>
+                    <dd>{String(Number(preview.averageAttempts.toFixed(2)))}</dd>
+                  </div>
+                </dl>
+                <p className="section-description">
+                  An event that first fails at the start of an outage is dead-lettered unless the broker is back within that time. Each retry runs on the first relay cycle after its delay, so real waits are a little longer. Failures are counted as independent.
+                </p>
+              </>
+            ) : (
+              <p className="empty-note">
+                Enter whole numbers within the limits, with the longest delay at least the first, to see what this policy does.
+              </p>
+            )}
           </div>
           <div className="policy-actions">
             <button type="submit" className="btn btn-secondary" disabled={isSavingPolicy}>
