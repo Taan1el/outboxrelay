@@ -3,6 +3,7 @@ import {
   BACKOFF_BASE_MS,
   BACKOFF_MAX_MS,
   DEFAULT_RETRY_POLICY,
+  PARTIAL_FAILURE_PERCENT,
   ValidationError,
   applyFaultConfig,
   applyRetryPolicy,
@@ -11,6 +12,7 @@ import {
   deliverySuccessRate,
   isLeasable,
   planFailure,
+  retryOutcome,
   retrySchedule,
   shouldSimulateFailure,
   validateFaultConfig,
@@ -48,6 +50,35 @@ describe('retry backoff', () => {
   it('keeps the default schedule at 2 s and 4 s before the third failure dead-letters', () => {
     expect(retrySchedule(DEFAULT_RETRY_POLICY)).toEqual([2000, 4000]);
     expect(retrySchedule({ ...DEFAULT_RETRY_POLICY, maxAttempts: 1 })).toEqual([]);
+  });
+});
+
+describe('retry outcome', () => {
+  it('adds up the schedule and counts dead letters under the default policy', () => {
+    expect(retryOutcome(DEFAULT_RETRY_POLICY, PARTIAL_FAILURE_PERCENT)).toEqual({
+      retryWindowMs: 6000,
+      deadLetterShare: 0.125,
+      averageAttempts: 1.75,
+    });
+  });
+
+  it('keeps the cap in the retry window', () => {
+    const outcome = retryOutcome({ maxAttempts: 5, backoffBaseMs: 2000, backoffMaxMs: 5000 }, 50);
+    expect(outcome.retryWindowMs).toBe(2000 + 4000 + 5000 + 5000);
+    expect(outcome.deadLetterShare).toBeCloseTo(0.03125, 10);
+    expect(outcome.averageAttempts).toBeCloseTo(1.9375, 10);
+  });
+
+  it('handles a healthy broker, a full outage and a single attempt', () => {
+    expect(retryOutcome(DEFAULT_RETRY_POLICY, 0)).toEqual({ retryWindowMs: 6000, deadLetterShare: 0, averageAttempts: 1 });
+    expect(retryOutcome(DEFAULT_RETRY_POLICY, 100)).toEqual({ retryWindowMs: 6000, deadLetterShare: 1, averageAttempts: 3 });
+    expect(retryOutcome({ ...DEFAULT_RETRY_POLICY, maxAttempts: 1 }, 50)).toEqual({ retryWindowMs: 0, deadLetterShare: 0.5, averageAttempts: 1 });
+    // Rates outside 0 to 100 are clamped.
+    expect(retryOutcome(DEFAULT_RETRY_POLICY, 150).deadLetterShare).toBe(1);
+  });
+
+  it('enters partial-failure mode at the named default rate', () => {
+    expect(applyFaultConfig(healthy, { mode: 'PARTIAL_FAILURES' }).failureRatePercent).toBe(PARTIAL_FAILURE_PERCENT);
   });
 });
 

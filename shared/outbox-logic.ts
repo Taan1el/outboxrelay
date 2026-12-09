@@ -38,6 +38,8 @@ export const MAX_RETRY_BATCH = 500;
 export const MAX_EVENT_ID_LENGTH = 100;
 
 export const BROKER_MODES = ['HEALTHY', 'PARTIAL_FAILURES', 'FULL_OUTAGE'] as const;
+/** Share of deliveries that fail when the broker enters partial-failure mode without a rate. */
+export const PARTIAL_FAILURE_PERCENT = 50;
 
 export class PollOptionsError extends Error {}
 export class ValidationError extends Error {}
@@ -64,6 +66,28 @@ export function backoffDelayMs(attempt: number, policy: RetryPolicy = DEFAULT_RE
 /** The waits between attempts under a policy: one entry per retry before the event is dead-lettered. */
 export function retrySchedule(policy: RetryPolicy): number[] {
   return Array.from({ length: policy.maxAttempts - 1 }, (_, i) => backoffDelayMs(i + 1, policy));
+}
+
+export interface RetryOutcome {
+  /** Time from an event's first failure to its last attempt: the sum of the retry schedule. */
+  retryWindowMs: number;
+  /** Share of events (0 to 1) that fail every attempt and end in the dead-letter queue. */
+  deadLetterShare: number;
+  /** Average delivery attempts per event, including the one that succeeds. */
+  averageAttempts: number;
+}
+
+/**
+ * What a policy does to events when each delivery attempt fails independently
+ * with `failureRatePercent` (0 to 100).
+ */
+export function retryOutcome(policy: RetryPolicy, failureRatePercent: number): RetryOutcome {
+  const p = Math.min(1, Math.max(0, failureRatePercent / 100));
+  const n = policy.maxAttempts;
+  const retryWindowMs = retrySchedule(policy).reduce((sum, ms) => sum + ms, 0);
+  // Attempt k + 1 happens when the first k attempts failed: 1 + p + p^2 + ... + p^(n-1).
+  const averageAttempts = p === 1 ? n : (1 - p ** n) / (1 - p);
+  return { retryWindowMs, deadLetterShare: p ** n, averageAttempts };
 }
 
 export interface FailurePlan {
@@ -113,7 +137,7 @@ export function applyFaultConfig(current: BrokerFaultConfig, patch: Partial<Brok
   if (next.mode === 'HEALTHY') next.failureRatePercent = 0;
   else if (next.mode === 'FULL_OUTAGE') next.failureRatePercent = 100;
   else next.failureRatePercent = patch.failureRatePercent
-    ?? (current.mode === 'PARTIAL_FAILURES' ? current.failureRatePercent : 50);
+    ?? (current.mode === 'PARTIAL_FAILURES' ? current.failureRatePercent : PARTIAL_FAILURE_PERCENT);
   if (patch.simulatedLatencyMs !== undefined) next.simulatedLatencyMs = patch.simulatedLatencyMs;
   return next;
 }
