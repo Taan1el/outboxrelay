@@ -77,6 +77,8 @@ export interface OutboxStats {
   deliverySuccessRate: number;
   consumers: ConsumerStats[];
   brokerMode: 'HEALTHY' | 'PARTIAL_FAILURES' | 'FULL_OUTAGE';
+  /** Share of deliveries the simulated broker fails right now: 0 when healthy, 100 in a full outage. */
+  brokerFailureRatePercent: number;
   retryPolicy: RetryPolicy;
 }
 

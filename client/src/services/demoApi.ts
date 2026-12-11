@@ -67,7 +67,7 @@ export function resetDemoData(): void {
 }
 
 export async function fetchStats(): Promise<OutboxStats> {
-  return { ...engine.store.getStats(), brokerMode: engine.faults.mode, retryPolicy: { ...engine.retryPolicy } };
+  return { ...engine.store.getStats(), brokerMode: engine.faults.mode, brokerFailureRatePercent: engine.faults.failureRatePercent, retryPolicy: { ...engine.retryPolicy } };
 }
 
 export async function fetchOrders(): Promise<Order[]> {

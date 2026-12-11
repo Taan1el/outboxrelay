@@ -15,6 +15,8 @@ type Mode = BrokerFaultConfig['mode'];
 
 interface FaultSimulatorProps {
   currentMode: Mode;
+  /** Share of deliveries the broker fails now; read as the starting value while in partial-failure mode. */
+  currentFailureRate: number;
   lastCycle: PollCycleResult | null;
   retrying: OutboxEvent[];
   retryPolicy: RetryPolicy;
@@ -70,6 +72,13 @@ export function formatShare(share: number): string {
   return `${Number((share * 100).toFixed(1))}%`;
 }
 
+/** A failure rate typed into the form: a whole number from 0 to 100, or null when it is empty or out of range. */
+export function parseFailureRate(text: string): number | null {
+  if (!/^\d{1,3}$/.test(text.trim())) return null;
+  const rate = Number(text);
+  return rate <= 100 ? rate : null;
+}
+
 const toDraft = (policy: RetryPolicy): PolicyDraft => ({
   maxAttempts: String(policy.maxAttempts),
   backoffBaseMs: String(policy.backoffBaseMs),
@@ -78,12 +87,13 @@ const toDraft = (policy: RetryPolicy): PolicyDraft => ({
 
 const MODES: Array<{ value: Mode; label: string; detail: string }> = [
   { value: 'HEALTHY', label: 'Healthy', detail: 'Every delivery succeeds.' },
-  { value: 'PARTIAL_FAILURES', label: 'Partial failures', detail: 'Half of the deliveries time out.' },
+  { value: 'PARTIAL_FAILURES', label: 'Partial failures', detail: 'A share of the deliveries time out.' },
   { value: 'FULL_OUTAGE', label: 'Full outage', detail: 'Every delivery is refused.' },
 ];
 
-export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, lastCycle, retrying, retryPolicy, onConfigChanged }) => {
+export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, currentFailureRate, lastCycle, retrying, retryPolicy, onConfigChanged }) => {
   const [selectedMode, setSelectedMode] = useState<Mode>(currentMode);
+  const [rateDraft, setRateDraft] = useState(() => String(currentMode === 'PARTIAL_FAILURES' ? currentFailureRate : PARTIAL_FAILURE_PERCENT));
   const [latencyMs, setLatencyMs] = useState(30);
   const [isUpdating, setIsUpdating] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -93,11 +103,21 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
   const [policyMessage, setPolicyMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const { maxAttempts, backoffBaseMs, backoffMaxMs } = retryPolicy;
   const previewPolicy = draftPolicy(policyDraft, retryPolicy);
-  const preview = previewPolicy && retryOutcome(previewPolicy, PARTIAL_FAILURE_PERCENT);
+  const parsedRate = parseFailureRate(rateDraft);
+  const showRate = selectedMode === 'PARTIAL_FAILURES';
+  // The rate field is only on screen for partial failures; otherwise the preview uses the last rate that parsed, or the default.
+  const rateInvalid = showRate && parsedRate === null;
+  const previewRate = parsedRate ?? PARTIAL_FAILURE_PERCENT;
+  const preview = previewPolicy && !rateInvalid ? retryOutcome(previewPolicy, previewRate) : null;
 
   useEffect(() => {
     setSelectedMode(currentMode);
   }, [currentMode]);
+
+  // While the broker fails some deliveries, show the rate it is really using (after an apply, a demo reset or another client).
+  useEffect(() => {
+    if (currentMode === 'PARTIAL_FAILURES') setRateDraft(String(currentFailureRate));
+  }, [currentMode, currentFailureRate]);
 
   // Follow the saved policy when it changes (after an apply, a demo reset or another client).
   useEffect(() => {
@@ -141,11 +161,16 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (showRate && parsedRate === null) {
+      setMessage({ text: 'Enter a failure rate from 0 to 100.', failed: true });
+      return;
+    }
     setIsUpdating(true);
     setMessage(null);
     try {
-      await updateBrokerFault({ mode: selectedMode, simulatedLatencyMs: latencyMs });
-      setMessage({ text: `Broker set to ${MODES.find((m) => m.value === selectedMode)?.label.toLowerCase()}.`, failed: false });
+      await updateBrokerFault({ mode: selectedMode, simulatedLatencyMs: latencyMs, ...(showRate ? { failureRatePercent: parsedRate ?? undefined } : {}) });
+      const label = MODES.find((m) => m.value === selectedMode)?.label.toLowerCase();
+      setMessage({ text: showRate ? `Broker set to ${label}: ${parsedRate}% of deliveries fail.` : `Broker set to ${label}.`, failed: false });
       onConfigChanged();
     } catch (err) {
       setMessage({ text: err instanceof Error ? err.message : 'The broker setting could not be changed', failed: true });
@@ -180,6 +205,26 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
               </label>
             ))}
           </fieldset>
+
+          {showRate && (
+            <div className="field">
+              <label className="field-label" htmlFor="broker-failure-rate">
+                Failure rate (% of deliveries)
+              </label>
+              <input
+                id="broker-failure-rate"
+                type="number"
+                inputMode="numeric"
+                required
+                min={0}
+                max={100}
+                step={1}
+                value={rateDraft}
+                onChange={(e) => setRateDraft(e.target.value)}
+                disabled={isUpdating}
+              />
+            </div>
+          )}
 
           <div className="field">
             <div className="field-row">
@@ -241,11 +286,11 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
                     <dd>{formatWait(preview.retryWindowMs)}</dd>
                   </div>
                   <div>
-                    <dt>Dead-lettered when half of deliveries fail</dt>
+                    <dt>{`Dead-lettered when ${previewRate}% of deliveries fail`}</dt>
                     <dd>{formatShare(preview.deadLetterShare)}</dd>
                   </div>
                   <div>
-                    <dt>Attempts per event when half fail</dt>
+                    <dt>{`Attempts per event when ${previewRate}% fail`}</dt>
                     <dd>{String(Number(preview.averageAttempts.toFixed(2)))}</dd>
                   </div>
                 </dl>
@@ -253,6 +298,8 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, las
                   An event that first fails at the start of an outage is dead-lettered unless the broker is back within that time. Each retry runs on the first relay cycle after its delay, so real waits are a little longer. Failures are counted as independent.
                 </p>
               </>
+            ) : rateInvalid && previewPolicy ? (
+              <p className="empty-note">Enter a failure rate from 0 to 100 to see what this policy does.</p>
             ) : (
               <p className="empty-note">
                 Enter whole numbers within the limits, with the longest delay at least the first, to see what this policy does.

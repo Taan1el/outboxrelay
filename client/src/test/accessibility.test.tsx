@@ -23,6 +23,7 @@ const stats: OutboxStats = {
     { consumerId: 'consumer-analytics', processed: 0, duplicatesRejected: 0, lastProcessedAt: null },
   ],
   brokerMode: 'HEALTHY',
+  brokerFailureRatePercent: 0,
   retryPolicy: { maxAttempts: 3, backoffBaseMs: 2000, backoffMaxMs: 60000 },
 };
 
@@ -97,6 +98,15 @@ describe('Accessibility checks', () => {
     await user.click(screen.getByRole('radio', { name: /Full outage/ }));
     await user.click(screen.getByRole('button', { name: 'Run relay cycle' }));
     await waitFor(() => expect(screen.getByText('41.5 ms')).toBeInTheDocument());
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('has no violations in the fault simulator with the failure rate field open', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await screen.findByText('98.3%');
+    await user.click(screen.getByRole('radio', { name: /Partial failures/ }));
+    expect(screen.getByLabelText('Failure rate (% of deliveries)')).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 

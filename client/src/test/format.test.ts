@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatClock, formatEur } from '../utils/format.js';
-import { draftPolicy, formatShare, formatWait } from '../components/FaultSimulator.js';
+import { draftPolicy, formatShare, formatWait, parseFailureRate } from '../components/FaultSimulator.js';
 
 describe('format helpers', () => {
   it('pads the clock to HH:MM:SS', () => {
@@ -43,5 +43,12 @@ describe('retry policy preview helpers', () => {
     expect(draftPolicy({ maxAttempts: '2.5', backoffBaseMs: '2000', backoffMaxMs: '60000' }, saved)).toBeNull();
     expect(draftPolicy({ maxAttempts: '11', backoffBaseMs: '2000', backoffMaxMs: '60000' }, saved)).toBeNull();
     expect(draftPolicy({ maxAttempts: '3', backoffBaseMs: '2000', backoffMaxMs: '1000' }, saved)).toBeNull();
+  });
+
+  it('reads a failure rate only when it is a whole number from 0 to 100', () => {
+    expect(parseFailureRate('0')).toBe(0);
+    expect(parseFailureRate('25')).toBe(25);
+    expect(parseFailureRate(' 100 ')).toBe(100);
+    for (const bad of ['', ' ', '101', '-1', '12.5', '1e1', 'abc', '1000']) expect(parseFailureRate(bad)).toBeNull();
   });
 });

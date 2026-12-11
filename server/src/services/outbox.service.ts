@@ -149,7 +149,7 @@ export class OutboxService {
   }
 
   public getStats(): OutboxStats {
-    return { ...this.db.getStats(), brokerMode: this.brokerFaultConfig.mode, retryPolicy: this.getRetryPolicy() };
+    return { ...this.db.getStats(), brokerMode: this.brokerFaultConfig.mode, brokerFailureRatePercent: this.brokerFaultConfig.failureRatePercent, retryPolicy: this.getRetryPolicy() };
   }
 }
 

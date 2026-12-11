@@ -152,7 +152,7 @@ export class InMemoryOutbox implements RelayStore {
       .map(({ duplicateCount: _count, ...item }) => ({ ...item }));
   }
 
-  getStats(): Omit<OutboxStats, 'brokerMode' | 'retryPolicy'> {
+  getStats(): Omit<OutboxStats, 'brokerMode' | 'brokerFailureRatePercent' | 'retryPolicy'> {
     const count = (status: string) => this.events.filter((e) => e.status === status).length;
     const published = count('PUBLISHED');
     const deadLetter = count('DEAD_LETTER');

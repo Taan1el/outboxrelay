@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App.js';
 import type { OutboxStats, Order, OutboxEvent, PollCycleResult } from '../../../shared/types.js';
@@ -22,6 +22,7 @@ const mockStats: OutboxStats = {
     { consumerId: 'consumer-analytics', processed: 0, duplicatesRejected: 0, lastProcessedAt: null },
   ],
   brokerMode: 'HEALTHY',
+  brokerFailureRatePercent: 0,
   retryPolicy: { maxAttempts: 3, backoffBaseMs: 2000, backoffMaxMs: 60000 },
 };
 
@@ -103,6 +104,8 @@ describe('OutboxRelay operations console', () => {
     failPoll = false;
     policyError = null;
     mockStats.retryPolicy = { maxAttempts: 3, backoffBaseMs: 2000, backoffMaxMs: 60000 };
+    mockStats.brokerMode = 'HEALTHY';
+    mockStats.brokerFailureRatePercent = 0;
     installFetch();
   });
 
@@ -215,6 +218,59 @@ describe('OutboxRelay operations console', () => {
     expect(await screen.findByText('Broker set to full outage.')).toBeInTheDocument();
   });
 
+  it('sets the failure rate for partial failures and feeds it to the retry preview', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('98.3%');
+    expect(screen.queryByLabelText(/Failure rate/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /Partial failures/ }));
+    const rate = screen.getByLabelText('Failure rate (% of deliveries)');
+    expect(rate).toHaveValue(50);
+
+    await user.clear(rate);
+    await user.type(rate, '25');
+    const preview = screen.getByRole('heading', { name: 'What this policy does' }).parentElement!;
+    const value = (term: string) => within(preview).getByText(term).nextElementSibling;
+    // Three attempts at a 25% failure rate: 0.25^3 = 1.5625% dead-lettered, 1 + 0.25 + 0.0625 attempts.
+    expect(value('Dead-lettered when 25% of deliveries fail')).toHaveTextContent('1.6%');
+    expect(value('Attempts per event when 25% fail')).toHaveTextContent('1.31');
+
+    await user.click(screen.getByRole('button', { name: 'Apply broker settings' }));
+    await waitFor(() => expect(calledWith('POST', '/broker/fault-config')).toHaveLength(1));
+    expect(calledWith('POST', '/broker/fault-config')[0].body).toEqual({ mode: 'PARTIAL_FAILURES', simulatedLatencyMs: 30, failureRatePercent: 25 });
+    expect(await screen.findByText('Broker set to partial failures: 25% of deliveries fail.')).toBeInTheDocument();
+  });
+
+  it('does not send a failure rate that is empty or above 100', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('98.3%');
+    await user.click(screen.getByRole('radio', { name: /Partial failures/ }));
+    const rate = screen.getByLabelText('Failure rate (% of deliveries)');
+    const preview = screen.getByRole('heading', { name: 'What this policy does' }).parentElement!;
+
+    await user.clear(rate);
+    expect(within(preview).getByText('Enter a failure rate from 0 to 100 to see what this policy does.')).toBeInTheDocument();
+    await user.type(rate, '101');
+    expect(within(preview).getByText('Enter a failure rate from 0 to 100 to see what this policy does.')).toBeInTheDocument();
+    fireEvent.submit(rate.closest('form')!);
+    expect(await screen.findByText('Enter a failure rate from 0 to 100.')).toBeInTheDocument();
+    expect(calledWith('POST', '/broker/fault-config')).toHaveLength(0);
+
+    await user.clear(rate);
+    await user.type(rate, '0');
+    expect(within(preview).getByText('Dead-lettered when 0% of deliveries fail').nextElementSibling).toHaveTextContent('0%');
+  });
+
+  it('starts from the rate the broker is already using', async () => {
+    mockStats.brokerMode = 'PARTIAL_FAILURES';
+    mockStats.brokerFailureRatePercent = 30;
+    render(<App />);
+    await screen.findByText('98.3%');
+    await waitFor(() => expect(screen.getByLabelText('Failure rate (% of deliveries)')).toHaveValue(30));
+  });
+
   it('changes the retry policy and shows the new schedule', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -244,16 +300,16 @@ describe('OutboxRelay operations console', () => {
     const preview = screen.getByRole('heading', { name: 'What this policy does' }).parentElement!;
     const value = (term: string) => within(preview).getByText(term).nextElementSibling;
     expect(value('Longest outage an event rides out')).toHaveTextContent('6 s');
-    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('12.5%');
-    expect(value('Attempts per event when half fail')).toHaveTextContent('1.75');
+    expect(value('Dead-lettered when 50% of deliveries fail')).toHaveTextContent('12.5%');
+    expect(value('Attempts per event when 50% fail')).toHaveTextContent('1.75');
 
     const attempts = screen.getByLabelText('Attempt limit');
     await user.clear(attempts);
     await user.type(attempts, '5');
     // 2 + 4 + 8 + 16 s; half of deliveries failing five times in a row is 1 in 32.
     expect(value('Longest outage an event rides out')).toHaveTextContent('30 s');
-    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('3.1%');
-    expect(value('Attempts per event when half fail')).toHaveTextContent('1.94');
+    expect(value('Dead-lettered when 50% of deliveries fail')).toHaveTextContent('3.1%');
+    expect(value('Attempts per event when 50% fail')).toHaveTextContent('1.94');
     expect(calledWith('POST', '/outbox/retry-policy')).toHaveLength(0);
 
     const max = screen.getByLabelText('Longest delay (ms)');
@@ -270,7 +326,7 @@ describe('OutboxRelay operations console', () => {
     await user.type(attempts, '10');
     // 2 + 4 + ... + 512 s = 1022 s.
     expect(value('Longest outage an event rides out')).toHaveTextContent('17 min');
-    expect(value('Dead-lettered when half of deliveries fail')).toHaveTextContent('0.1%');
+    expect(value('Dead-lettered when 50% of deliveries fail')).toHaveTextContent('0.1%');
   });
 
   it('restores the default retry policy', async () => {

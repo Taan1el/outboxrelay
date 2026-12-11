@@ -69,6 +69,11 @@ describe('REST API validation and responses', () => {
     expect(ok.body.data).toMatchObject({ mode: 'PARTIAL_FAILURES', failureRatePercent: 25 });
     const stats = await request(app).get('/api/stats');
     expect(stats.body.data.brokerMode).toBe('PARTIAL_FAILURES');
+    expect(stats.body.data.brokerFailureRatePercent).toBe(25);
+    await request(app).post('/api/broker/fault-config').send({ mode: 'FULL_OUTAGE' });
+    expect((await request(app).get('/api/stats')).body.data).toMatchObject({ brokerMode: 'FULL_OUTAGE', brokerFailureRatePercent: 100 });
+    await request(app).post('/api/broker/fault-config').send({ mode: 'HEALTHY' });
+    expect((await request(app).get('/api/stats')).body.data).toMatchObject({ brokerMode: 'HEALTHY', brokerFailureRatePercent: 0 });
   });
 
   it.each([0, 12.5, 100])('applies a rate-only patch of %s percent to subsequent deliveries', async (rate) => {

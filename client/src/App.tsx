@@ -92,6 +92,7 @@ export const App: React.FC = () => {
           </div>
           <FaultSimulator
             currentMode={stats?.brokerMode ?? 'HEALTHY'}
+            currentFailureRate={stats?.brokerFailureRatePercent ?? 0}
             lastCycle={lastCycle}
             retrying={retrying}
             retryPolicy={retryPolicy}

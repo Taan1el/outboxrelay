@@ -387,7 +387,7 @@ export class OutboxDatabase {
     }));
   }
 
-  public getStats(): Omit<OutboxStats, 'brokerMode' | 'retryPolicy'> {
+  public getStats(): Omit<OutboxStats, 'brokerMode' | 'brokerFailureRatePercent' | 'retryPolicy'> {
     const totalOrders = (this.db.prepare('SELECT COUNT(*) as cnt FROM orders').get() as any).cnt;
     const totalEvents = (this.db.prepare('SELECT COUNT(*) as cnt FROM outbox_events').get() as any).cnt;
     const pendingEvents = (this.db.prepare("SELECT COUNT(*) as cnt FROM outbox_events WHERE status = 'PENDING'").get() as any).cnt;

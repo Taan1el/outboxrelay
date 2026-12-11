@@ -104,8 +104,16 @@ describe('browser demo API', () => {
 
   it('applies and validates broker settings', async () => {
     expect(await demo.updateBrokerFault({ mode: 'PARTIAL_FAILURES' })).toMatchObject({ failureRatePercent: 50 });
-    expect((await demo.fetchStats()).brokerMode).toBe('PARTIAL_FAILURES');
+    expect(await demo.fetchStats()).toMatchObject({ brokerMode: 'PARTIAL_FAILURES', brokerFailureRatePercent: 50 });
     await expect(demo.updateBrokerFault({ simulatedLatencyMs: -1 })).rejects.toThrow(/simulatedLatencyMs/);
+  });
+
+  it('reports the broker failure rate in the stats for every mode', async () => {
+    expect(await demo.fetchStats()).toMatchObject({ brokerMode: 'HEALTHY', brokerFailureRatePercent: 0 });
+    await demo.updateBrokerFault({ mode: 'PARTIAL_FAILURES', failureRatePercent: 25 });
+    expect(await demo.fetchStats()).toMatchObject({ brokerMode: 'PARTIAL_FAILURES', brokerFailureRatePercent: 25 });
+    await demo.updateBrokerFault({ mode: 'FULL_OUTAGE' });
+    expect(await demo.fetchStats()).toMatchObject({ brokerMode: 'FULL_OUTAGE', brokerFailureRatePercent: 100 });
   });
 
   it.each([0, 100])('uses a rate-only patch of %s percent for demo deliveries', async (rate) => {
