@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A "Use default policy" button in the fault simulator removes the saved retry policy. In the browser demo it restores the built-in policy.
 - A "Retry policy" form in the fault simulator sets the attempt limit, first retry delay and longest delay, reports a rejected policy with the server's reason, and the retry schedule, the "x of N attempts" counts and the dead-letter lane hint follow the saved policy.
 - The retry policy form previews the policy being typed before it is applied: the longest outage an event rides out before it is dead-lettered (the sum of the waits), and the share of events dead-lettered and the average attempts per event when half of the deliveries fail. A draft the server would reject shows a hint instead of numbers. The same math is `retryOutcome` in `shared/outbox-logic.ts`.
+- The fault simulator sets how many deliveries fail in partial-failure mode: choosing "Partial failures" shows a failure rate field (0 to 100, starting at the broker's current rate, or 50). The retry policy preview uses that rate in place of the fixed half, and its labels name it.
+- `GET /api/stats` reports `brokerFailureRatePercent`, the share of deliveries the broker fails now (0 when healthy, 100 in a full outage). The browser demo reports it too.
 - A test that checks every scrollable container is a labelled, focusable region.
 - Automated accessibility checks for the four lanes, the orders and consumers panels, the fault simulator and an opened row detail, run with axe-core against the WCAG 2 A and AA rules. They found no violations, so no product code changed. Color contrast is checked outside the test suite because jsdom cannot compute colors.
 
