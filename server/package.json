@@ -1,6 +1,6 @@
 {
   "name": "@outboxrelay/server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "OutboxRelay Express API: transactional outbox, row-leasing relay and SQLite store",
   "private": true,
   "type": "module",

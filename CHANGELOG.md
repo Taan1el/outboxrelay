@@ -6,14 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Fixed
-- An event stays leased and retryable until every consumer receipt is stored, so a failed receipt write no longer leaves an event marked published with receipts missing.
-- A relay cycle checks that it still holds an event's lease before recording receipts or an outcome, so a late cycle cannot overwrite an event another cycle has reclaimed.
-- Consumer receipts are recorded or counted as duplicates in one atomic SQLite statement, which stays correct when relay workers use separate connections.
-- Orders, outbox events and consumer receipts use UUID-based IDs instead of clock and random values, and the browser demo no longer reuses seeded receipt IDs.
-- In partial-failure mode, a fault-config update that only sends a failure rate now applies it, and resubmitting the mode without a rate keeps the current rate instead of resetting it to 50.
-- `POLL_INTERVAL_MS` accepts whole numbers from 100 to 2,147,483,647 and falls back to the default for anything else.
-- The orders table and the opened payload block can scroll sideways or vertically on narrow screens; both can now be reached and scrolled with the keyboard, with a visible focus outline.
+## [1.1.0] - 2026-12-12
 
 ### Added
 - An "Inspect dead letters" panel: load the dead-letter lane or a JSON or CSV file (`id,type,payload,retry_count,last_error`, or a saved dead-letter events response), see the events grouped by their last error with similar timeouts and ids merged, select the groups to replay and export their ids as JSON or CSV. A file with a problem is rejected with the file name, row and field. Files stay in the browser.
@@ -25,14 +18,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The retry policy form previews the policy being typed before it is applied: the longest outage an event rides out before it is dead-lettered (the sum of the waits), and the share of events dead-lettered and the average attempts per event when half of the deliveries fail. A draft the server would reject shows a hint instead of numbers. The same math is `retryOutcome` in `shared/outbox-logic.ts`.
 - The fault simulator sets how many deliveries fail in partial-failure mode: choosing "Partial failures" shows a failure rate field (0 to 100, starting at the broker's current rate, or 50). The retry policy preview uses that rate in place of the fixed half, and its labels name it.
 - `GET /api/stats` reports `brokerFailureRatePercent`, the share of deliveries the broker fails now (0 when healthy, 100 in a full outage). The browser demo reports it too.
-- A test that checks every scrollable container is a labelled, focusable region.
-- Automated accessibility checks for the four lanes, the orders and consumers panels, the fault simulator and an opened row detail, run with axe-core against the WCAG 2 A and AA rules. They found no violations, so no product code changed. Color contrast is checked outside the test suite because jsdom cannot compute colors.
+- The demo page has a description, a theme color, social sharing tags and a favicon.
 
 ### Changed
 - New visual identity: a sand-colored page with square corners, amber as the only accent, and Schibsted Grotesk, Instrument Sans and Space Mono as fonts.
 - The outbox is now four side-by-side lanes (pending, leased, published, dead letter) separated by dashed rules, each with a large row count and its newest rows listed inside, replacing the old table, filter buttons and stats strip.
 - The relay cycle button sits at the boundary between the pending and leased lanes, and replay buttons live in the dead-letter lane.
 - Delivery success, orders and rejected duplicates moved to a ledger next to the title; orders and consumers share a column beside the fault simulator.
+
+### Fixed
+- An event stays leased and retryable until every consumer receipt is stored, so a failed receipt write no longer leaves an event marked published with receipts missing.
+- A relay cycle checks that it still holds an event's lease before recording receipts or an outcome, so a late cycle cannot overwrite an event another cycle has reclaimed.
+- Consumer receipts are recorded or counted as duplicates in one atomic SQLite statement, which stays correct when relay workers use separate connections.
+- Orders, outbox events and consumer receipts use UUID-based IDs instead of clock and random values, and the browser demo no longer reuses seeded receipt IDs.
+- In partial-failure mode, a fault-config update that only sends a failure rate now applies it, and resubmitting the mode without a rate keeps the current rate instead of resetting it to 50.
+- `POLL_INTERVAL_MS` accepts whole numbers from 100 to 2,147,483,647 and falls back to the default for anything else.
+- The orders table and the opened payload block can scroll sideways or vertically on narrow screens; both can now be reached and scrolled with the keyboard, with a visible focus outline.
 
 ## [1.0.0] - 2026-10-02
 
