@@ -1,6 +1,6 @@
 {
   "name": "@outboxrelay/client",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "OutboxRelay operations console: outbox rows, consumer fleet, dead-letter queue and fault simulator",
   "private": true,
   "type": "module",

@@ -10,7 +10,7 @@ It is meant for developers who want to see how the outbox pattern behaves, inclu
 
 **Live demo:** https://taan1el.github.io/outboxrelay/
 
-The demo runs entirely in your browser. The same relay, backoff and validation code the server uses runs against an in-memory store with fixed sample data, so it works with no backend. Nothing is persisted; reload or use "Reset sample data" to start over.
+The demo runs entirely in your browser. The same relay, backoff and validation code the server uses runs against an in-memory store with fixed sample data, so it works with no backend. In sample mode nothing is persisted; reload or use "Reset sample data" to start over. Choosing **Your workspace** switches to a tool for your own dead-letter files that saves what you import in this browser; see [Use it with your own data](#use-it-with-your-own-data).
 
 ## Screenshots
 
@@ -29,6 +29,7 @@ More screenshots: [the dead-letter lane and the lower panels](docs/screenshots/0
   Receipt IDs are opaque: SQLite uses UUIDs, while the browser store allocates sequential IDs without reusing seeded receipt IDs. Existing receipt IDs remain unchanged.
 - **Fault simulator.** Switch the broker between healthy, partial failures (you choose the share of deliveries that fail, 50% to start with) and full outage, and set the delivery latency. A retry policy form next to it changes the attempt limit, the first retry delay and the longest delay; the retry schedule text and the attempt counts on every row follow the saved policy, and "Use default policy" drops the saved policy. While you type, the form previews what the policy would do before it is applied: the longest outage an event rides out before it is dead-lettered (the sum of the waits), and the share of events dead-lettered and the average attempts per event at the broker's failure rate (the rate field of partial failures, 50% until you change it).
 - **Dead-letter inspector.** Load the dead-letter lane or a JSON or CSV export, see the events grouped by their last error, pick groups and replay them in one step after a confirmation, or export their ids. See [Inspecting dead letters](#inspecting-dead-letters).
+- **Your own data in the browser.** The GitHub Pages build can inspect a dead-letter file you import (CSV or JSON), group it by error, event type or aggregate, export a replay list, and plan a retry policy and a lease. It keeps what you import in this browser, works offline once loaded and sends nothing anywhere. See [Use it with your own data](#use-it-with-your-own-data).
 - **Browser demo** for GitHub Pages with a demo bar and a reset control.
 
 ## Inspecting dead letters
@@ -42,6 +43,24 @@ The "Inspect dead letters" panel below the fault simulator helps decide what to 
 - **Output:** `dead-letter-replay.json` (an array of event ids) or `dead-letter-replay.csv` (the import columns, so the list can be loaded again) for the selected groups.
 
 Files are read in the browser and never uploaded; only the selected event ids are sent when you replay. Single events can still be replayed from the dead-letter lane or with `POST /api/outbox/events/:id/retry`.
+
+## Use it with your own data
+
+The GitHub Pages build has a second mode next to the sample demo. In the bar under the page title, **Data source** switches between "Sample data" (the demo above, unchanged) and "Your workspace". The workspace is a tool for a dead-letter file you already have. There is no server, account or key, and nothing leaves the page: the files are read in your browser and saved in its IndexedDB.
+
+**What to import.** A CSV with the header `id,type,payload,retry_count,last_error` (columns in any order; `created_at` and `aggregate_id` are optional), or a JSON array of events with those fields, or a saved `GET /api/outbox/events?status=DEAD_LETTER` response (`eventType`, `retryCount`, `errorMessage`, `aggregateId` and `createdAt` are accepted as well). `payload` is read as JSON when it parses. Files up to 5 MB and 10,000 rows. [`client/src/samples/`](client/src/samples/) holds three synthetic files to try: a mixed CSV with quoted JSON payloads, a JSON array and a CSV with five bad rows. "Use the sample dead letters" in an empty workspace loads the first one.
+
+**How it is checked.** Every row is validated, and a problem is reported with its real line number (CSV, counting line breaks inside quoted fields) or JSON path (`$[3].retry_count`), for example `line 14: id already appears at line 3.` A minority of bad rows is skipped and listed, and the rest is imported after you confirm; if half or more of the rows are bad, the file is rejected whole and nothing changes. A file over the size limit is rejected with its size. Importing over a saved workspace says how many events and selections it replaces before anything is saved.
+
+**What you get.**
+- **Groups.** Events grouped by normalized error (ids, times, addresses and measured numbers such as `3012 ms` are replaced, so similar messages share a group, and the raw messages are shown beside the group), by event type or by aggregate id. Short numbers such as an HTTP status stay, so a 503 and a 504 are separate groups. Search and filter by event type, or show only the selected events.
+- **A replay list.** Select whole groups or single events, then export them as JSON (an array in the import shape) or CSV (the import columns). Both read back into the tool unchanged, so the list can be fed to a script or a replay job of your own; `POST /api/outbox/dead-letters/retry` takes the `id` values.
+- **A retry and lease planner.** Set the attempt limit, first retry delay, multiplier, longest delay, jitter (none, full or equal), lease, broker latency, failure rate and batch size. It shows the wait before each retry (shortest, typical and longest), the time to dead-letter, the share of events dead-lettered at the failure rate and the attempts per event, and warns when the lease is shorter than one delivery plus a margin (a quarter of the latency, at least 250 ms) or shorter than the longest single attempt (a whole batch delivered one event after another). The delay and outcome math is the same shared code the relay and both stores use, and a test runs the planner against the SQLite and in-memory stores. "Export policy" writes JSON whose `retryPolicy` is a valid body for `POST /api/outbox/retry-policy`. The relay in this repository doubles the delay and adds no jitter, so other multipliers and jitter are for planning only, and the planner says so.
+- **A saved workspace.** The dead letters, their groups view, the selection and the planner settings are saved as you work, kept across reloads, and updated in other tabs of the same browser. A reminder shows while the selection or the planner settings have not been exported. "Clear workspace" removes everything after a confirmation, and also works when the saved data cannot be read.
+
+**What stays on your machine.** Everything. The page makes no requests with your data, and the Pages build carries a content security policy that allows only its own files. Once the page has loaded it works offline, and a new version is offered with a "Reload" button instead of reloading by itself.
+
+**What this is not.** It reads files and does arithmetic. It does not connect to a database or a broker, does not sit in front of live traffic and does not replay anything: the replay list is a file for you to use. The sample demo, the console and the API are unchanged.
 
 ## Delivery guarantees
 
@@ -93,7 +112,7 @@ The server does not load `.env` files itself; export the variables or start Node
 | `npm run lint` | Type-checks server and client (`tsc --noEmit`) |
 | `npm test` | Server tests, then client tests |
 | `npm run build` | Compiles the server to `server/dist` and builds the client to `client/dist` |
-| `npm run build:pages` | Builds the client in demo mode with base path `/outboxrelay/` |
+| `npm run build:pages` | Builds the client in demo mode with base path `/outboxrelay/`, with the offline cache and the content security policy |
 | `npm start --workspace=server` | Runs the compiled server (after `npm run build`); it also serves `client/dist` |
 
 ## How it works
@@ -125,13 +144,16 @@ Decisions are written up in [`docs/adr/`](docs/adr/): [ADR-001 transactional out
 ```
 shared/    logic used by both the server and the browser demo
              types.ts, outbox-logic.ts (backoff, validation, leasing rules),
-             relay.ts (one relay cycle), in-memory-outbox.ts, demo-seed.ts
+             relay.ts (one relay cycle), in-memory-outbox.ts, demo-seed.ts,
+             retry-planner.ts (retry schedule, dead-letter share and lease checks)
 server/    Express API and SQLite store
   src/db, src/services, src/controllers, src/routes, src/lib
   test/    route, validation, store and parity tests
 client/    React 19 console (Vite)
   src/components, src/services (api.ts, demoApi.ts, index.ts), src/styles, src/test
   src/utils  formatting and the dead-letter file reader and grouping (deadLetters.ts)
+  src/local  Pages-only: workspace storage, offline cache, update notice
+  src/samples  synthetic dead-letter files
 docs/      ADRs and screenshots
 ```
 
@@ -173,11 +195,12 @@ The API has no authentication.
 npm test
 ```
 
-- **Server** (Vitest and Supertest): routes and validation, transaction rollback, leasing and lease expiry, backoff timing, the retry policy (the outcome math behind the preview, validation, custom schedules and attempt limits applied by later relay cycles), dead-lettering and replay (single and batch, with request validation), the consumer inbox, a migration from a database without `available_at`, the background poller, path resolution, and parity between the SQLite and in-memory stores.
+- **Server** (Vitest and Supertest): routes and validation, transaction rollback, leasing and lease expiry, backoff timing, the retry policy (the outcome math behind the preview, validation, custom schedules and attempt limits applied by later relay cycles), dead-lettering and replay (single and batch, with request validation), the consumer inbox, a migration from a database without `available_at`, the background poller, path resolution, parity between the SQLite and in-memory stores, and the retry planner against both stores (the waits and the dead-letter point it plans are the ones they run, and a lease shorter than the planned longest attempt loses the lease of the last event in a batch).
 - **Client** (Vitest and React Testing Library): the tally, the four lanes with their row counts, the show-all toggle, the dead-letter replay, the order form, the fault simulator, its failure rate field and its retry policy form (saved policy, new schedule, rejected policy, the preview while typing and at a chosen failure rate), error handling, the refresh timer, the browser demo API, the demo bar, and the dead-letter inspector (CSV and JSON parsing with its error messages, error grouping, replay list export, the delayed release of the download URL, and batch replay with its confirmation, skipped ids and failure message).
-- **Accessibility** (axe-core through vitest-axe): the suite includes automated accessibility checks for the lanes, the orders and consumers panels, the fault simulator, an opened row detail and the dead-letter inspector with groups loaded, using the WCAG 2 A and AA rules. jsdom cannot compute colors, so color contrast is checked outside jsdom.
+- **Your workspace** (Vitest, React Testing Library, fake-indexeddb): the file reader (quotes, embedded commas and line breaks, byte order mark, CRLF, real line numbers, skipping and rejecting bad rows, the size limit), error normalization, grouping and search, the replay list round trip, the retry and lease planner math pinned for one policy and its lease warnings, workspace storage (revision checks, other tabs, damaged data), the import and clear confirmations, the offline cache, the update notice, and the content security policy in the built page.
+- **Accessibility** (axe-core through vitest-axe): the suite includes automated accessibility checks for the lanes, the orders and consumers panels, the fault simulator, an opened row detail, the dead-letter inspector with groups loaded, and the workspace screens (empty, import report, groups, planner with warnings), using the WCAG 2 A and AA rules. jsdom cannot compute colors, so color contrast is checked outside jsdom.
 
-Tests that depend on time use fake timers; none of them sleep.
+Tests that depend on time use fake timers; the few that wait for storage or another tab poll for the result instead of sleeping.
 
 ## Deployment
 
@@ -188,7 +211,7 @@ docker compose up --build
 The image builds the server and the client, runs as the unprivileged `node` user and serves both on **http://localhost:4003**. The database lives in `/app/data`, which Compose mounts as a named volume. The Dockerfile is built in CI but not run there, so run the container once yourself before relying on it.
 
 ### GitHub Pages
-`.github/workflows/pages.yml` builds the demo with `npm run build:pages` and deploys it with GitHub Pages when the repository is public. The base path is `/outboxrelay/`.
+`.github/workflows/pages.yml` builds the demo with `npm run build:pages` and deploys it with GitHub Pages when the repository is public. The base path is `/outboxrelay/`. The build adds a web app manifest, a service worker that caches the built files for offline use (the page itself is fetched from the network first), and a content security policy that allows only the site's own files.
 
 ## Design notes and limitations
 

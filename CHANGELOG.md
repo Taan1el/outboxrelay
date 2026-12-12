@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
+### Added
+- "Your workspace" in the GitHub Pages build: a data source switch next to the sample demo, which is unchanged. The workspace saves what you import in this browser (IndexedDB, with a versioned schema, revision-checked writes and updates between tabs) and never sends it anywhere. A reminder shows while the selection or planner settings have not been exported, and "Clear workspace" works after a confirmation, including when saved data cannot be read.
+- Import a dead-letter file in the workspace: a CSV with `id,type,payload,retry_count,last_error` (optional `created_at` and `aggregate_id`) or a JSON array of events. Problems are reported with the real line number or the JSON path, a minority of bad rows is skipped and listed, a file that is mostly bad or over 5 MB is rejected with a specific message, and importing over a saved workspace states how many events it replaces.
+- Group imported events by normalized error, event type or aggregate, with the raw messages shown beside each group, search and an event type filter, select whole groups or single events, and export the selection as a replay list in JSON or CSV, in the same shape the importer reads.
+- Error grouping also replaces timestamps and IPv4 addresses, so messages that differ only in those share a group.
+- A retry and lease planner: attempt limit, first delay, multiplier, longest delay, jitter (none, full or equal), lease, broker latency, failure rate and batch size give the wait before each retry (shortest, typical and longest), the time to dead-letter, the share dead-lettered, and warnings for a lease shorter than one delivery plus a margin or shorter than the longest single attempt. "Export policy" writes JSON whose `retryPolicy` is a valid body for `POST /api/outbox/retry-policy`. The math is `planRetries` in `shared/retry-planner.ts`, built on `backoffDelayMs` and `retryOutcome`, and `backoffDelayMs` takes an optional multiplier that defaults to the relay's 2.
+- Synthetic sample files in `client/src/samples/`: a mixed CSV with quoted JSON payloads, a JSON array and a CSV with bad rows. "Use the sample dead letters" in an empty workspace loads the CSV.
+- An offline cache for the Pages build: the built files are cached, the page is fetched from the network first with the cached copy as the fallback, and a new version is offered as "A new version is ready." with a Reload button instead of reloading by itself. The build adds a web app manifest and a content security policy that allows only the site's own files.
+- A "Use it with your own data" section in the README.
+
+### Fixed
+- A closing quote followed by more text in a CSV field, for example `"abc"def`, is now reported instead of being joined into one value, and a payload that starts with `{` or `[` but is not valid JSON is reported instead of being kept as text.
+- Row numbers in dead-letter file errors count lines, so they are right when an earlier quoted field spans several lines, and blank lines no longer shift them.
+- A dead-letter id longer than 100 characters is reported when the file is read, since the replay endpoint would refuse it.
+- A CSV export of text payloads that look like JSON (for example `123` or `true`), or have spaces at either end, is written so it reads back as the same text.
+- A JSON file that is not valid JSON is reported with a short message, with the line when the browser only gives a position, instead of the start of the whole file.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added
