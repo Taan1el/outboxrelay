@@ -166,22 +166,28 @@ async function writeWorkspaceRecord<T>(data: T | null, options: WriteOptions): P
   });
 }
 
+/** Names this page in its own messages: a channel also delivers to other channels of the same page. */
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
 function notifyOtherTabs(revision: number): void {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.postMessage({ revision });
+    channel.postMessage({ revision, tab: TAB_ID });
     channel.close();
   } catch {
     // Other tabs then see the change the next time they read the workspace.
   }
 }
 
-/** Calls the listener when another tab saves the workspace. Returns a function that stops listening. */
-export function subscribeToOtherTabs(listener: () => void): () => void {
+/** Calls the listener with the new revision when another tab saves the workspace. This tab's own saves are not reported. */
+export function subscribeToOtherTabs(listener: (revision: number) => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const channel = new BroadcastChannel(CHANNEL_NAME);
-  channel.onmessage = () => listener();
+  channel.onmessage = (event: MessageEvent<{ revision?: number; tab?: string } | null>) => {
+    if (event.data?.tab === TAB_ID) return;
+    listener(typeof event.data?.revision === 'number' ? event.data.revision : Number.POSITIVE_INFINITY);
+  };
   return () => channel.close();
 }
 

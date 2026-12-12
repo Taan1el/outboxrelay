@@ -88,13 +88,27 @@ describe('browser workspace storage', () => {
 
   it('tells other tabs when the workspace is saved, and stops when unsubscribed', async () => {
     const storage = await import('../local/workspace.js');
+    // A second copy of the module stands for another tab: it has its own tab id and shares the database.
+    vi.resetModules();
+    const otherTab = await import('../local/workspace.js');
+    const heard = vi.fn();
+    const stop = storage.subscribeToOtherTabs(heard);
+    const revision = await otherTab.saveWorkspace({ rows: [1] });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(heard).toHaveBeenCalledWith(revision);
+    stop();
+    await otherTab.saveWorkspace({ rows: [2] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a tab\'s own saves back to it', async () => {
+    const storage = await import('../local/workspace.js');
     const heard = vi.fn();
     const stop = storage.subscribeToOtherTabs(heard);
     await storage.saveWorkspace({ rows: [1] });
-    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    stop();
-    await storage.saveWorkspace({ rows: [2] });
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).not.toHaveBeenCalled();
+    stop();
   });
 });
