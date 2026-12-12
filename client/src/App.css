@@ -1023,3 +1023,350 @@ textarea {
 .payload-pre:focus-visible {
   outline-offset: -2px;
 }
+
+/* ---------- Your workspace: saved dead letters, the groups view and the planner ---------- */
+.workspace-bar {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.workspace-bar-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-block: 0.75rem;
+  padding-inline: var(--page-pad);
+}
+
+.workspace-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.workspace-mode {
+  min-width: 12rem;
+}
+
+.workspace-note {
+  margin-top: 0.4rem;
+  color: var(--ink-2);
+  max-width: 100ch;
+}
+
+.workspace-note .link-btn {
+  min-height: 44px;
+  padding: 0 0.5rem;
+}
+
+.workspace-status:empty {
+  display: none;
+}
+
+.import-panel {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--accent);
+  background-color: var(--accent-soft);
+  font-size: 14px;
+}
+
+.panel-title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.import-panel .section-description {
+  margin-top: 0.3rem;
+  max-width: 68ch;
+}
+
+.import-panel code,
+.section-description code {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.file-plain {
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 0.6rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  font-size: 14px;
+}
+
+.file-plain::file-selector-button {
+  min-height: 32px;
+  margin-right: 0.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-result:empty {
+  display: none;
+}
+
+.import-result p {
+  margin-top: 0.6rem;
+}
+
+.field-help {
+  margin-top: 0.3rem;
+  font-size: 12px;
+  color: var(--ink-2);
+  max-width: 68ch;
+}
+
+.problem-box {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--bad);
+  background-color: var(--surface);
+  font-size: 14px;
+}
+
+.problem-list {
+  list-style: none;
+  font-size: 12px;
+}
+
+.issue-block {
+  margin-top: 0.6rem;
+}
+
+.issue-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rule);
+  background-color: var(--paper);
+}
+
+.issue-scroll li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.skipped-details {
+  margin-top: 0.5rem;
+}
+
+.skipped-details summary,
+.event-payload summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.empty-block {
+  margin-top: 0.5rem;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.workbench-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.radio-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.radio-row .radio-option {
+  flex: 1 1 12rem;
+}
+
+.radio-option.disabled {
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.radio-option.disabled input[type='radio'] {
+  cursor: not-allowed;
+}
+
+.workbench-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.field input[type='search'] {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  padding: 0 0.8rem;
+  font-size: 14px;
+}
+
+.filter-check {
+  align-self: end;
+  background-color: var(--surface);
+}
+
+.check-option input[type='checkbox']:indeterminate::before {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9h10' fill='none' stroke='%23fffaf1' stroke-width='2'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  margin-left: calc(44px + 0.25rem);
+  padding: 0 0.5rem;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.event-rows {
+  list-style: none;
+  margin: 0.25rem 0 0.5rem calc(44px + 0.25rem);
+  border-top: 1px dashed var(--rule-strong);
+}
+
+.event-row {
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.event-option {
+  border: none;
+}
+
+.event-option.selected {
+  outline-offset: -2px;
+}
+
+.event-option .error-group-text strong {
+  font-size: 12px;
+}
+
+.event-payload summary {
+  padding-left: calc(44px + 0.25rem);
+  color: var(--ink-2);
+}
+
+.event-payload .payload-pre {
+  margin: 0 0 0.5rem calc(44px + 0.25rem);
+  padding: 0.5rem 0.6rem;
+  background-color: var(--paper);
+}
+
+.planner-fields {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.planner-problem {
+  width: 100%;
+}
+
+.planner-results .table-wrapper {
+  margin-top: 0.4rem;
+}
+
+.planner-results .data-table th[scope='row'] {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.result-list dd.result-range {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.lease-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 68ch;
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--warn);
+  background-color: var(--surface);
+  font-size: 14px;
+}
+
+.lease-warning svg {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  color: var(--warn);
+}
+
+@media (max-width: 1000px) {
+  .workbench-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filter-check {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .workbench-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-mode {
+    min-width: 100%;
+  }
+
+  .event-rows,
+  .event-payload .payload-pre {
+    margin-left: 0;
+  }
+
+  .group-toggle,
+  .event-payload summary {
+    margin-left: 0;
+    padding-left: 0.5rem;
+  }
+
+  .error-group-ids {
+    margin-left: 0;
+  }
+}
