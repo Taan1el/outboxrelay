@@ -5,7 +5,7 @@ import { MAX_RETRY_BATCH } from '../../../shared/outbox-logic.js';
 import { retryDeadLetters } from '../services/index.js';
 import {
   DeadLetterParseError,
-  MAX_FILE_BYTES,
+  fileSizeProblem,
   fromOutboxEvents,
   groupByError,
   parseDeadLetterFile,
@@ -76,8 +76,9 @@ export const DeadLetterInspector: React.FC<DeadLetterInspectorProps> = ({ events
     e.target.value = '';
     if (!file) return;
     setNotice('');
-    if (file.size > MAX_FILE_BYTES) {
-      setError(`${file.name} is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
+    const tooBig = fileSizeProblem(file.name, file.size);
+    if (tooBig) {
+      setError(tooBig);
       return;
     }
     try {

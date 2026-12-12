@@ -1,0 +1,15 @@
+id,type,payload,retry_count,last_error,created_at,aggregate_id
+evt_1001,ORDER_CONFIRMED,"{""orderId"":""ord_2001"",""customerId"":""cust_300"",""totalEur"":40}",3,Broker timeout after 3012 ms (ETIMEDOUT),2026-11-03T09:10:00Z,ord_2001
+evt_1002,ORDER_CREATED,"{""orderId"":""ord_2002"",""customerId"":""cust_301"",""totalEur"":52.5}",3,Broker timeout after 2990 ms (ETIMEDOUT),2026-11-03T09:11:00Z,ord_2002
+evt_1003,ORDER_CREATED,"{""orderId"":""ord_2003"",""customerId"":""cust_302"",""totalEur"":65}",3,Broker timeout after 3105 ms (ETIMEDOUT),2026-11-03T09:12:00Z,ord_2003
+evt_9001,ORDER_CREATED,{"orderId":"ord_9001"},three,Broker timeout after 3000 ms (ETIMEDOUT),2026-11-03T09:00:00Z,ord_9001
+evt_1004,ORDER_CONFIRMED,"{""orderId"":""ord_2004"",""customerId"":""cust_303"",""totalEur"":77.5}",3,Broker timeout after 5004 ms (ETIMEDOUT),2026-11-03T09:13:00Z,ord_2004
+evt_1005,ORDER_CREATED,"{""orderId"":""ord_2005"",""customerId"":""cust_304"",""totalEur"":90}",3,Broker timeout after 4876 ms (ETIMEDOUT),2026-11-03T09:14:00Z,ord_2005
+evt_9002,ORDER_CREATED,{"orderId":"ord_9002"},3,Broker timeout after 3000 ms (ETIMEDOUT),2026-11-03T09:00:01Z
+evt_1006,ORDER_CREATED,"{""orderId"":""ord_2006"",""customerId"":""cust_305"",""totalEur"":102.5}",3,Broker timeout after 3550 ms (ETIMEDOUT),2026-11-03T09:15:00Z,ord_2006
+evt_1007,ORDER_CONFIRMED,"{""orderId"":""ord_2007"",""customerId"":""cust_306"",""totalEur"":115}",3,Broker timeout after 3021 ms (ETIMEDOUT),2026-11-03T09:16:00Z,ord_2007
+evt_9003,ORDER_CREATED,"{""orderId"":",3,Broker timeout after 3000 ms (ETIMEDOUT),2026-11-03T09:00:02Z,ord_9003
+evt_1008,ORDER_CREATED,"{""orderId"":""ord_2008"",""customerId"":""cust_307"",""totalEur"":127.5}",3,Broker timeout after 2999 ms (ETIMEDOUT),2026-11-03T09:17:00Z,ord_2008
+evt_1009,ORDER_CREATED,"{""orderId"":""ord_2101"",""items"":[{""name"":""Desk lamp"",""quantity"":2},{""name"":""Cable, 2 m"",""quantity"":1}]}",3,Connection refused by 10.0.4.17:5672 (ECONNREFUSED),2026-11-03T09:30:00Z,ord_2101
+evt_1002,ORDER_CREATED,{},3,Broker timeout after 3000 ms (ETIMEDOUT),2026-11-03T09:00:03Z,ord_9004
+evt_9005,ORDER_CREATED,{},3,Broker timeout after 3000 ms (ETIMEDOUT),yesterday,ord_9005

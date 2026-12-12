@@ -1,0 +1,136 @@
+[
+  {
+    "id": "evt_1001",
+    "type": "ORDER_CONFIRMED",
+    "payload": {
+      "orderId": "ord_2001",
+      "customerId": "cust_300",
+      "totalEur": 40
+    },
+    "retry_count": 3,
+    "last_error": "Broker timeout after 3012 ms (ETIMEDOUT)",
+    "created_at": "2026-11-03T09:10:00Z",
+    "aggregate_id": "ord_2001"
+  },
+  {
+    "id": "evt_1004",
+    "type": "ORDER_CONFIRMED",
+    "payload": {
+      "orderId": "ord_2004",
+      "customerId": "cust_303",
+      "totalEur": 77.5
+    },
+    "retry_count": 3,
+    "last_error": "Broker timeout after 5004 ms (ETIMEDOUT)",
+    "created_at": "2026-11-03T09:13:00Z",
+    "aggregate_id": "ord_2004"
+  },
+  {
+    "id": "evt_1007",
+    "type": "ORDER_CONFIRMED",
+    "payload": {
+      "orderId": "ord_2007",
+      "customerId": "cust_306",
+      "totalEur": 115
+    },
+    "retry_count": 3,
+    "last_error": "Broker timeout after 3021 ms (ETIMEDOUT)",
+    "created_at": "2026-11-03T09:16:00Z",
+    "aggregate_id": "ord_2007"
+  },
+  {
+    "id": "evt_1010",
+    "type": "ORDER_CREATED",
+    "payload": {
+      "orderId": "ord_2102",
+      "items": [
+        {
+          "name": "Desk lamp",
+          "quantity": 2
+        },
+        {
+          "name": "Cable, 2 m",
+          "quantity": 1
+        }
+      ]
+    },
+    "retry_count": 3,
+    "last_error": "Connection refused by 10.0.4.18:5672 (ECONNREFUSED)",
+    "created_at": "2026-11-03T09:31:00Z",
+    "aggregate_id": "ord_2102"
+  },
+  {
+    "id": "evt_1013",
+    "type": "ORDER_CREATED",
+    "payload": {
+      "orderId": "ord_2105",
+      "items": [
+        {
+          "name": "Desk lamp",
+          "quantity": 2
+        },
+        {
+          "name": "Cable, 2 m",
+          "quantity": 1
+        }
+      ]
+    },
+    "retry_count": 3,
+    "last_error": "Connection refused by 10.0.4.17:5672 (ECONNREFUSED)",
+    "created_at": "2026-11-03T09:34:00Z",
+    "aggregate_id": "ord_2105"
+  },
+  {
+    "id": "evt_1016",
+    "type": "ORDER_CONFIRMED",
+    "payload": {
+      "orderId": "ord_2101",
+      "items": [
+        {
+          "name": "Monitor",
+          "quantity": -1
+        }
+      ]
+    },
+    "retry_count": 2,
+    "last_error": "Consumer rejected event ord_2101: schema validation failed at $.items[0].quantity",
+    "created_at": "2026-11-04T08:07:00Z",
+    "aggregate_id": "ord_2101"
+  },
+  {
+    "id": "evt_1019",
+    "type": "PAYMENT_CAPTURED",
+    "payload": {
+      "paymentId": "pay_701",
+      "amountEur": 99.9
+    },
+    "retry_count": 3,
+    "last_error": "HTTP 503 from broker at 2026-11-04T09:05:23Z",
+    "created_at": "2026-11-04T09:05:23Z",
+    "aggregate_id": "pay_701"
+  },
+  {
+    "id": "evt_1022",
+    "type": "PAYMENT_CAPTURED",
+    "payload": {
+      "paymentId": "pay_710",
+      "amountEur": 12
+    },
+    "retry_count": 3,
+    "last_error": "HTTP 429 from broker, retry after 30 s",
+    "created_at": "2026-11-05T12:00:00Z",
+    "aggregate_id": "pay_710"
+  },
+  {
+    "id": "evt_1025",
+    "type": "ORDER_CREATED",
+    "payload": {
+      "orderId": "ord_2202",
+      "blob": "yyyyyyyyyyyyyyyyyyyyyyyy"
+    },
+    "retry_count": 1,
+    "last_error": "Payload of 4096 bytes exceeds the 1024 byte limit",
+    "created_at": "2026-11-06T07:02:00Z",
+    "aggregate_id": "ord_2202"
+  }
+]

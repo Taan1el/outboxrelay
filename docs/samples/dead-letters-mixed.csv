@@ -1,0 +1,39 @@
+id,type,payload,retry_count,last_error,created_at,aggregate_id
+evt_1001,ORDER_CONFIRMED,"{""orderId"":""ord_2001"",""customerId"":""cust_300"",""totalEur"":40}",3,Broker timeout after 3012 ms (ETIMEDOUT),2026-11-03T09:10:00Z,ord_2001
+evt_1002,ORDER_CREATED,"{""orderId"":""ord_2002"",""customerId"":""cust_301"",""totalEur"":52.5}",3,Broker timeout after 2990 ms (ETIMEDOUT),2026-11-03T09:11:00Z,ord_2002
+evt_1003,ORDER_CREATED,"{""orderId"":""ord_2003"",""customerId"":""cust_302"",""totalEur"":65}",3,Broker timeout after 3105 ms (ETIMEDOUT),2026-11-03T09:12:00Z,ord_2003
+evt_1004,ORDER_CONFIRMED,"{""orderId"":""ord_2004"",""customerId"":""cust_303"",""totalEur"":77.5}",3,Broker timeout after 5004 ms (ETIMEDOUT),2026-11-03T09:13:00Z,ord_2004
+evt_1005,ORDER_CREATED,"{""orderId"":""ord_2005"",""customerId"":""cust_304"",""totalEur"":90}",3,Broker timeout after 4876 ms (ETIMEDOUT),2026-11-03T09:14:00Z,ord_2005
+evt_1006,ORDER_CREATED,"{""orderId"":""ord_2006"",""customerId"":""cust_305"",""totalEur"":102.5}",3,Broker timeout after 3550 ms (ETIMEDOUT),2026-11-03T09:15:00Z,ord_2006
+evt_1007,ORDER_CONFIRMED,"{""orderId"":""ord_2007"",""customerId"":""cust_306"",""totalEur"":115}",3,Broker timeout after 3021 ms (ETIMEDOUT),2026-11-03T09:16:00Z,ord_2007
+evt_1008,ORDER_CREATED,"{""orderId"":""ord_2008"",""customerId"":""cust_307"",""totalEur"":127.5}",3,Broker timeout after 2999 ms (ETIMEDOUT),2026-11-03T09:17:00Z,ord_2008
+evt_1009,ORDER_CREATED,"{""orderId"":""ord_2101"",""items"":[{""name"":""Desk lamp"",""quantity"":2},{""name"":""Cable, 2 m"",""quantity"":1}]}",3,Connection refused by 10.0.4.17:5672 (ECONNREFUSED),2026-11-03T09:30:00Z,ord_2101
+evt_1010,ORDER_CREATED,"{
+  ""orderId"": ""ord_2102"",
+  ""items"": [
+    {
+      ""name"": ""Desk lamp"",
+      ""quantity"": 2
+    },
+    {
+      ""name"": ""Cable, 2 m"",
+      ""quantity"": 1
+    }
+  ]
+}",3,Connection refused by 10.0.4.18:5672 (ECONNREFUSED),2026-11-03T09:31:00Z,ord_2102
+evt_1011,ORDER_CREATED,"{""orderId"":""ord_2103"",""items"":[{""name"":""Desk lamp"",""quantity"":2},{""name"":""Cable, 2 m"",""quantity"":1}]}",3,Connection refused by 10.0.9.2:5672 (ECONNREFUSED),2026-11-03T09:32:00Z,ord_2103
+evt_1012,ORDER_CREATED,"{""orderId"":""ord_2104"",""items"":[{""name"":""Desk lamp"",""quantity"":2},{""name"":""Cable, 2 m"",""quantity"":1}]}",3,Connection refused by 10.0.9.3:5672 (ECONNREFUSED),2026-11-03T09:33:00Z,ord_2104
+evt_1013,ORDER_CREATED,"{""orderId"":""ord_2105"",""items"":[{""name"":""Desk lamp"",""quantity"":2},{""name"":""Cable, 2 m"",""quantity"":1}]}",3,Connection refused by 10.0.4.17:5672 (ECONNREFUSED),2026-11-03T09:34:00Z,ord_2105
+evt_1014,ORDER_CONFIRMED,"{""orderId"":""ord_2001"",""items"":[{""name"":""Monitor"",""quantity"":-1}]}",2,Consumer rejected event ord_2001: schema validation failed at $.items[0].quantity,2026-11-04T08:05:00Z,ord_2001
+evt_1015,ORDER_CONFIRMED,"{""orderId"":""ord_2003"",""items"":[{""name"":""Monitor"",""quantity"":-1}]}",2,Consumer rejected event ord_2003: schema validation failed at $.items[0].quantity,2026-11-04T08:06:00Z,ord_2003
+evt_1016,ORDER_CONFIRMED,"{""orderId"":""ord_2101"",""items"":[{""name"":""Monitor"",""quantity"":-1}]}",2,Consumer rejected event ord_2101: schema validation failed at $.items[0].quantity,2026-11-04T08:07:00Z,ord_2101
+evt_1017,ORDER_CONFIRMED,"{""orderId"":""ord_2102"",""items"":[{""name"":""Monitor"",""quantity"":-1}]}",2,Consumer rejected event ord_2102: schema validation failed at $.items[0].quantity,2026-11-04T08:08:00Z,ord_2102
+evt_1018,PAYMENT_CAPTURED,"{""paymentId"":""pay_700"",""amountEur"":99.9}",3,HTTP 503 from broker at 2026-11-03T09:05:22Z,2026-11-03T09:05:22Z,pay_700
+evt_1019,PAYMENT_CAPTURED,"{""paymentId"":""pay_701"",""amountEur"":99.9}",3,HTTP 503 from broker at 2026-11-04T09:05:23Z,2026-11-04T09:05:23Z,pay_701
+evt_1020,PAYMENT_CAPTURED,"{""paymentId"":""pay_702"",""amountEur"":99.9}",3,HTTP 503 from broker at 2026-11-03T09:07:41Z,2026-11-03T09:07:41Z,pay_702
+evt_1021,PAYMENT_CAPTURED,"{""paymentId"":""pay_703"",""amountEur"":99.9}",3,HTTP 503 from broker at 2026-11-04T09:07:59Z,2026-11-04T09:07:59Z,pay_703
+evt_1022,PAYMENT_CAPTURED,"{""paymentId"":""pay_710"",""amountEur"":12}",3,"HTTP 429 from broker, retry after 30 s",2026-11-05T12:00:00Z,pay_710
+evt_1023,INVENTORY_RESERVED,"{""sku"":""sku_88"",""note"":""Reserved,\nrelease after 24 h""}",3,"HTTP 429 from broker, retry after 45 s",2026-11-05T12:04:00Z,sku_88
+evt_1024,ORDER_CREATED,"{""orderId"":""ord_2201"",""blob"":""xxxxxxxxxxxxxxxxxxxxxxxx""}",1,Payload of 2048 bytes exceeds the 1024 byte limit,2026-11-06T07:01:00Z,ord_2201
+evt_1025,ORDER_CREATED,"{""orderId"":""ord_2202"",""blob"":""yyyyyyyyyyyyyyyyyyyyyyyy""}",1,Payload of 4096 bytes exceeds the 1024 byte limit,2026-11-06T07:02:00Z,ord_2202
+evt_1026,ORDER_CANCELLED,"{""orderId"":""ord_2001"",""reason"":""customer said \""cancel\"", twice""}",0,,2026-11-06T09:15:00Z,ord_2001
