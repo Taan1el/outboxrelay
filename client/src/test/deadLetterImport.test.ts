@@ -16,9 +16,9 @@ import {
   type DeadLetterRecord,
 } from '../utils/deadLetters.js';
 
-import mixedCsv from '../../../docs/samples/dead-letters-mixed.csv?raw';
-import jsonArray from '../../../docs/samples/dead-letters.json?raw';
-import malformedCsv from '../../../docs/samples/dead-letters-malformed.csv?raw';
+import mixedCsv from '../samples/dead-letters-mixed.csv?raw';
+import jsonArray from '../samples/dead-letters.json?raw';
+import malformedCsv from '../samples/dead-letters-malformed.csv?raw';
 
 const HEADER = 'id,type,payload,retry_count,last_error';
 
