@@ -87,6 +87,15 @@ textarea {
 .demo-bar-links {
   display: flex;
   gap: 1rem;
+  /* The 44px targets below fill the bar's height, so they replace its vertical padding. */
+  margin-block: -0.65rem;
+}
+
+.demo-bar-links .link-btn,
+.demo-bar-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .link-btn {

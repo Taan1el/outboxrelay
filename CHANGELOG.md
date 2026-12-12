@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- The "Reset sample data" button and the "Source on GitHub" link in the demo bar are 44 px tall targets instead of 21 px. The bar looks the same.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
