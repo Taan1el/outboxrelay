@@ -54,13 +54,17 @@ export function validatePollOptions(batchSize: unknown, leaseSeconds: unknown): 
   return { batchSize, leaseSeconds };
 }
 
+/** Factor the relay multiplies the delay by after each failure. */
+export const BACKOFF_MULTIPLIER = 2;
+
 /**
  * Delay before retry number `attempt` (1 for the first retry). With the default policy:
- * 2s, 4s, 8s, capped at 60s.
+ * 2s, 4s, 8s, capped at 60s. The relay always doubles the delay; the retry planner passes
+ * another `multiplier` to compare policies the relay does not run.
  */
-export function backoffDelayMs(attempt: number, policy: RetryPolicy = DEFAULT_RETRY_POLICY): number {
+export function backoffDelayMs(attempt: number, policy: RetryPolicy = DEFAULT_RETRY_POLICY, multiplier: number = BACKOFF_MULTIPLIER): number {
   const exponent = Math.max(0, attempt - 1);
-  return Math.min(policy.backoffMaxMs, policy.backoffBaseMs * 2 ** exponent);
+  return Math.min(policy.backoffMaxMs, Math.round(policy.backoffBaseMs * multiplier ** exponent));
 }
 
 /** The waits between attempts under a policy: one entry per retry before the event is dead-lettered. */
