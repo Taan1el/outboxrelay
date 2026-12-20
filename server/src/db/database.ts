@@ -7,33 +7,18 @@ import { CONSUMER_IDS, DEFAULT_RETRY_POLICY, deliverySuccessRate, parseStoredRet
 import { defaultDatabasePath } from '../lib/repoPaths.js';
 
 const RETRY_POLICY_KEY = 'retry_policy';
+const BUSY_TIMEOUT_MS = 5000;
 
-const RETRY_DEAD_LETTER_SQL = `
-  UPDATE outbox_events
-  SET status = 'PENDING', retry_count = 0, leased_until = NULL, available_at = NULL, error_message = NULL
-  WHERE id = ? AND status = 'DEAD_LETTER'
-`;
+/** How long a saved Idempotency-Key keeps answering with its first response. */
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
-export class OutboxDatabase {
-  private db: DatabaseSync;
-
-  constructor(dbPath?: string) {
-    const finalPath = dbPath || defaultDatabasePath();
-    const dir = path.dirname(finalPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-
-    this.db = new DatabaseSync(finalPath);
-    this.initSchema();
-    this.seedSampleData();
-  }
-
-  private initSchema(): void {
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-
+/**
+ * One entry per schema version, applied in order. Never edit a step that has shipped: add a
+ * new one. Step 1 uses IF NOT EXISTS so a file made before versions existed passes through it.
+ */
+const MIGRATIONS: Array<(db: DatabaseSync) => void> = [
+  (db) => {
+    db.exec(`
       CREATE TABLE IF NOT EXISTS orders (
         id TEXT PRIMARY KEY,
         customer_id TEXT NOT NULL,
@@ -78,11 +63,113 @@ export class OutboxDatabase {
         updated_at TEXT NOT NULL
       );
     `);
-
-    // Databases created before retry backoff existed lack the available_at column.
-    const columns = this.db.prepare('PRAGMA table_info(outbox_events)').all() as Array<{ name: string }>;
+  },
+  // Databases created before retry backoff existed lack the available_at column.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(outbox_events)').all() as Array<{ name: string }>;
     if (!columns.some((c) => c.name === 'available_at')) {
-      this.db.exec('ALTER TABLE outbox_events ADD COLUMN available_at INTEGER;');
+      db.exec('ALTER TABLE outbox_events ADD COLUMN available_at INTEGER;');
+    }
+  },
+  // Idempotency-Key on order creation: the key, a hash of the order it created and the answer.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        key TEXT PRIMARY KEY,
+        fingerprint TEXT NOT NULL,
+        response_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+  },
+];
+
+const RETRY_DEAD_LETTER_SQL = `
+  UPDATE outbox_events
+  SET status = 'PENDING', retry_count = 0, leased_until = NULL, available_at = NULL, error_message = NULL
+  WHERE id = ? AND status = 'DEAD_LETTER'
+`;
+
+/** What is saved with an order that was created under an Idempotency-Key. */
+export interface IdempotencyEntry {
+  key: string;
+  fingerprint: string;
+  responseJson: string;
+}
+
+export class OutboxDatabase {
+  private db: DatabaseSync;
+
+  constructor(dbPath?: string) {
+    const finalPath = dbPath || defaultDatabasePath();
+    const dir = path.dirname(finalPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    this.db = new DatabaseSync(finalPath);
+    try {
+      this.configureConnection();
+      this.migrate();
+      this.seedSampleData();
+    } catch (err) {
+      // A file that cannot be used must not stay open and locked.
+      this.db.close();
+      throw err;
+    }
+  }
+
+  /** Settings that apply to this connection only, so each one is set again on every open. */
+  private configureConnection(): void {
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};
+      PRAGMA foreign_keys = ON;
+    `);
+  }
+
+  /** What this connection is actually using, for a test or a diagnostic. */
+  public connectionSettings(): { journalMode: string; synchronous: number; busyTimeoutMs: number; foreignKeys: boolean } {
+    const read = (pragma: string): Record<string, unknown> => this.db.prepare(`PRAGMA ${pragma}`).get() as Record<string, unknown>;
+    return {
+      journalMode: String(read('journal_mode').journal_mode),
+      synchronous: Number(read('synchronous').synchronous),
+      busyTimeoutMs: Number(read('busy_timeout').timeout),
+      foreignKeys: Number(read('foreign_keys').foreign_keys) === 1,
+    };
+  }
+
+  /** The schema version stored in the file (PRAGMA user_version). */
+  public schemaVersion(): number {
+    return Number((this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  }
+
+  /** Cheap round trip to the database, for the readiness probe. */
+  public ping(): void {
+    this.db.prepare('SELECT 1').get();
+  }
+
+  /**
+   * Brings the file up to the latest schema. Each step runs once, in order, inside a
+   * transaction that also records the new version, so a crash leaves either the old version or
+   * the new one. A file from before versions existed reads as 0 and its tables are kept.
+   */
+  private migrate(): void {
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const current = this.schemaVersion();
+      if (current > MIGRATIONS.length) {
+        throw new Error(`The database was written by a newer OutboxRelay (schema ${current}, this build knows ${MIGRATIONS.length}).`);
+      }
+      for (let version = current + 1; version <= MIGRATIONS.length; version += 1) {
+        MIGRATIONS[version - 1](this.db);
+        this.db.exec(`PRAGMA user_version = ${version};`);
+      }
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
     }
   }
 
@@ -159,7 +246,7 @@ export class OutboxDatabase {
    * Inserts both the Order business entity and the OutboxEvent row within a single ACID transaction.
    * If either insert fails, the transaction is rolled back completely.
    */
-  public createOrderWithOutboxEvent(order: Order, event: OutboxEvent): void {
+  public createOrderWithOutboxEvent(order: Order, event: OutboxEvent, idempotency?: IdempotencyEntry): void {
     this.db.exec('BEGIN IMMEDIATE;');
     try {
       const orderStmt = this.db.prepare(`
@@ -196,11 +283,28 @@ export class OutboxDatabase {
         event.errorMessage
       );
 
+      // The key is saved in the same transaction, so a replay finds it exactly when the order exists.
+      if (idempotency) {
+        const now = Date.now();
+        this.db.prepare('DELETE FROM idempotency_keys WHERE created_at < ?').run(now - IDEMPOTENCY_TTL_MS);
+        this.db
+          .prepare('INSERT INTO idempotency_keys (key, fingerprint, response_json, created_at) VALUES (?, ?, ?, ?)')
+          .run(idempotency.key, idempotency.fingerprint, idempotency.responseJson, now);
+      }
+
       this.db.exec('COMMIT;');
     } catch (err) {
       this.db.exec('ROLLBACK;');
       throw err;
     }
+  }
+
+  /** The order saved under this Idempotency-Key in the last 24 hours, if any. */
+  public findIdempotencyKey(key: string): { fingerprint: string; responseJson: string } | null {
+    const row = this.db
+      .prepare('SELECT fingerprint, response_json FROM idempotency_keys WHERE key = ? AND created_at >= ?')
+      .get(key, Date.now() - IDEMPOTENCY_TTL_MS) as { fingerprint: string; response_json: string } | undefined;
+    return row ? { fingerprint: row.fingerprint, responseJson: row.response_json } : null;
   }
 
   /**
