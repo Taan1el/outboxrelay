@@ -10,6 +10,32 @@ const CHANNEL_NAME = 'outboxrelay-workspace';
 /** The saved workspace exists but cannot be used, as opposed to browser storage failing to open. */
 export class SavedWorkspaceError extends Error {}
 
+/** A storage failure whose message is already written for the user and must not be wrapped again. */
+export class StorageMessageError extends Error {}
+
+/** The browser has no room left for this write. Nothing in the page was lost. */
+export class StorageFullError extends StorageMessageError {}
+
+const STORAGE_FULL_MESSAGE = 'Browser storage is full, so this change was not saved. What is on this page is unchanged. Export a backup, free up space in your browser, then try again.';
+const NEWER_VERSION_MESSAGE = 'Browser storage was updated by a newer version of OutboxRelay in another tab. Reload this page to continue.';
+
+function isQuotaError(error: unknown): boolean {
+  const failure = error as { name?: unknown; code?: unknown } | null;
+  return failure?.name === 'QuotaExceededError' || failure?.name === 'NS_ERROR_DOM_QUOTA_REACHED' || failure?.code === 22;
+}
+
+/**
+ * Turns whatever a failed storage write threw into an error whose message says what to do:
+ * export a backup and free space when the browser is full, export a backup for anything else.
+ */
+export function describeStorageFailure(error: unknown): Error {
+  if (error instanceof WorkspaceConflictError || error instanceof SavedWorkspaceError || error instanceof StorageMessageError) return error;
+  if (isQuotaError(error)) return new StorageFullError(STORAGE_FULL_MESSAGE);
+  if ((error as { name?: unknown } | null)?.name === 'VersionError') return new StorageMessageError(NEWER_VERSION_MESSAGE);
+  const reason = error instanceof Error && error.message ? ` (${error.message.replace(/\.$/, '')})` : '';
+  return new Error(`Browser storage could not save this change${reason}. What is on this page is unchanged. Export a backup to keep your work, then try again.`);
+}
+
 /** The workspace was saved by another tab after this tab read it, so this write was refused. */
 export class WorkspaceConflictError extends Error {}
 
@@ -55,10 +81,10 @@ function openDatabase(): Promise<IDBDatabase> {
         migrations[version]?.(request.result, transaction);
       }
     };
-    request.onerror = () => reject(request.error ?? new Error('Browser storage could not open.'));
+    request.onerror = () => reject(request.error?.name === 'VersionError' ? new StorageMessageError(NEWER_VERSION_MESSAGE) : request.error ?? new Error('Browser storage could not open.'));
     request.onblocked = () => {
       blocked = true;
-      reject(new Error('Close other OutboxRelay tabs to update browser storage.'));
+      reject(new StorageMessageError('Close other OutboxRelay tabs to update browser storage.'));
     };
     request.onsuccess = () => {
       const database = request.result;
@@ -79,6 +105,10 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 
   return databasePromise;
+}
+
+function failWrite(error: unknown): never {
+  throw describeStorageFailure(error);
 }
 
 function serialize<T>(operation: () => Promise<T>): Promise<T> {
@@ -147,17 +177,23 @@ async function writeWorkspaceRecord<T>(data: T | null, options: WriteOptions): P
       request = store.get(WORKSPACE_KEY);
       const read = request;
       read.onsuccess = () => {
-        const current = read.result as WorkspaceRecord<unknown> | undefined;
-        const currentRevision = current && typeof current.revision === 'number' ? current.revision : 0;
-        if (options.expectedRevision !== undefined && options.expectedRevision !== currentRevision) {
-          conflict = true;
+        try {
+          const current = read.result as WorkspaceRecord<unknown> | undefined;
+          const currentRevision = current && typeof current.revision === 'number' ? current.revision : 0;
+          if (options.expectedRevision !== undefined && options.expectedRevision !== currentRevision) {
+            conflict = true;
+            transaction.abort();
+            return;
+          }
+          nextRevision = currentRevision + 1;
+          const record: WorkspaceRecord<T> = { version: 1, revision: nextRevision, data };
+          request = store.put(record, WORKSPACE_KEY);
+          if (options.mode) store.put(options.mode, MODE_KEY);
+        } catch (error: unknown) {
+          // A put can throw straight away (a full disk, data that cannot be stored); report it as it is.
           transaction.abort();
-          return;
+          reject(error);
         }
-        nextRevision = currentRevision + 1;
-        const record: WorkspaceRecord<T> = { version: 1, revision: nextRevision, data };
-        request = store.put(record, WORKSPACE_KEY);
-        if (options.mode) store.put(options.mode, MODE_KEY);
       };
     } catch (error: unknown) {
       transaction.abort();
@@ -214,7 +250,7 @@ export function saveWorkspace<T>(data: T, options: WriteOptions = {}): Promise<n
       const revision = await writeWorkspaceRecord(snapshot, options);
       notifyOtherTabs(revision);
       return revision;
-    });
+    }).catch(failWrite);
   } catch (error: unknown) {
     return Promise.reject(error);
   }
@@ -226,7 +262,7 @@ export function clearWorkspace(options: Pick<WriteOptions, 'expectedRevision'> =
     const revision = await writeWorkspaceRecord<never>(null, options);
     notifyOtherTabs(revision);
     return revision;
-  });
+  }).catch(failWrite);
 }
 
 export function loadMode(): Promise<WorkspaceMode> {
@@ -237,5 +273,5 @@ export function loadMode(): Promise<WorkspaceMode> {
 }
 
 export function saveMode(mode: WorkspaceMode): Promise<void> {
-  return serialize(() => writeMode(mode));
+  return serialize(() => writeMode(mode)).catch(failWrite);
 }
