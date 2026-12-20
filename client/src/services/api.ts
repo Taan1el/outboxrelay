@@ -30,7 +30,9 @@ export function errorMessage(body: unknown, fallback: string): string {
 async function request<T>(path: string, init: RequestInit | undefined, label: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, init);
   if (!res.ok) {
-    const body = isJsonType(res.headers.get('content-type')) ? await res.json().catch(() => null) : null;
+    // A response that names a non-JSON type (a proxy's HTML page) is not parsed; one that names none still is.
+    const type = res.headers?.get('content-type') ?? null;
+    const body = type === null || isJsonType(type) ? await res.json().catch(() => null) : null;
     throw new Error(errorMessage(body, `${label}: ${res.statusText || res.status}`));
   }
   const json = await res.json();
