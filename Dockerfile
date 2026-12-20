@@ -33,4 +33,8 @@ USER node
 
 EXPOSE 4003
 
+# Liveness only: it never touches the database, so a slow disk does not restart a healthy process.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 4003) + '/livez').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
 CMD ["node", "server/dist/server/src/index.js"]

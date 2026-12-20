@@ -56,11 +56,23 @@ jobs:
           done
           test "$ok" = "1"
           grep -qi '<div id="root"' index.html
+          curl -fsS http://127.0.0.1:4003/livez
+          curl -fsS http://127.0.0.1:4003/readyz
+          curl -fsS http://127.0.0.1:4003/api/health > /dev/null
+          curl -fsSI http://127.0.0.1:4003/ | grep -i '^content-security-policy:'
           healthy=0
-          for p in /health /api/health /healthz; do
-            if curl -fsS http://127.0.0.1:4003$p > /dev/null; then echo "health ok at $p"; healthy=1; break; fi
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' outboxrelay)
+            if [ "$status" = "healthy" ]; then healthy=1; break; fi
+            sleep 2
           done
           test "$healthy" = "1"
+          docker exec outboxrelay id -u | grep -vx 0
+      - name: Stop the container and check it shuts down cleanly
+        run: |
+          docker stop --time 15 outboxrelay
+          test "$(docker inspect --format '{{.State.ExitCode}}' outboxrelay)" = "0"
+          docker logs outboxrelay 2>&1 | grep '"event":"server.stopped"'
       - name: Container logs
         if: always()
         run: docker logs outboxrelay || true

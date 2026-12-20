@@ -9,6 +9,9 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=4003
+      # Number of reverse proxies in front of the container (leave unset when there is none).
+      # - TRUST_PROXY=1
+      # - LOG_LEVEL=info
       # Starting retry policy; a policy saved from the console is kept in the data volume.
       # - RETRY_MAX_ATTEMPTS=3
       # - RETRY_BACKOFF_BASE_MS=2000
@@ -17,7 +20,7 @@ services:
       - outboxrelay-data:/app/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4003/api/health').then(r => r.ok ? process.exit(0) : process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4003/livez').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 3
