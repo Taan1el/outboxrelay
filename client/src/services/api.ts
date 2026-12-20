@@ -14,11 +14,24 @@ import type {
 // (which never calls fetch) runs under a sub-path.
 const API_BASE = `${import.meta.env.BASE_URL}api`;
 
+/** application/json and application/problem+json (or any +json type) are read as JSON; anything else is not. */
+export function isJsonType(contentType: string | null): boolean {
+  return /^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(contentType ?? '');
+}
+
+/** The message of an error response: the `error` field the console has always read, or the problem's `detail`. */
+export function errorMessage(body: unknown, fallback: string): string {
+  const fields = (body && typeof body === 'object' ? body : {}) as { error?: unknown; detail?: unknown };
+  if (typeof fields.error === 'string') return fields.error;
+  if (typeof fields.detail === 'string') return fields.detail;
+  return fallback;
+}
+
 async function request<T>(path: string, init: RequestInit | undefined, label: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, init);
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body && typeof body.error === 'string' ? body.error : `${label}: ${res.statusText || res.status}`);
+    const body = isJsonType(res.headers.get('content-type')) ? await res.json().catch(() => null) : null;
+    throw new Error(errorMessage(body, `${label}: ${res.statusText || res.status}`));
   }
   const json = await res.json();
   return json.data;
