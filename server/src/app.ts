@@ -89,6 +89,9 @@ export function createApp(outboxService?: OutboxService, options: AppOptions = {
     });
   }
 
+  // Without a client build there is no page to serve; answer as a problem, not with the default HTML page that replaces our headers.
+  app.use((req, res) => sendProblem(req, res, 404, 'Not found'));
+
   app.use(errorHandler);
 
   return { app, outboxService: service, lifecycle, logger };

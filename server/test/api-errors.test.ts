@@ -55,6 +55,17 @@ describe('errors are problem+json', () => {
   });
 });
 
+describe('a path that is not an API route', () => {
+  it('keeps the security headers on a POST that nothing handles', async () => {
+    current = testApp();
+    const res = await request(current.app).post('/not-a-route').send({});
+    expect(res.status).toBe(404);
+    expect(res.headers['content-type']).toMatch(PROBLEM);
+    expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(res.text).not.toMatch(/Cannot POST/);
+  });
+});
+
 describe('a server fault gives a generic body', () => {
   it('hides the message, SQL, paths and stack, and logs them with the request id', async () => {
     const lines: string[] = [];
