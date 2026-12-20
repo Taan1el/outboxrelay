@@ -4,6 +4,9 @@ import {
   BACKOFF_MAX_MS,
   DEFAULT_RETRY_POLICY,
   PARTIAL_FAILURE_PERCENT,
+  MAX_CUSTOMER_ID_LENGTH,
+  MAX_ORDER_ITEMS,
+  PollOptionsError,
   ValidationError,
   applyFaultConfig,
   applyRetryPolicy,
@@ -15,8 +18,11 @@ import {
   retryOutcome,
   retrySchedule,
   shouldSimulateFailure,
+  validateEventId,
   validateFaultConfig,
   validateOrderPayload,
+  validatePollRequest,
+  validateRetryBatch,
   validateRetryPolicy,
 } from '../../shared/outbox-logic.js';
 import type { BrokerFaultConfig } from '../../shared/types.js';
@@ -198,6 +204,32 @@ describe('validateOrderPayload', () => {
     [{ customerId: 'c', items: valid.items, currency: 'euro' }],
   ])('rejects %j', (body) => {
     expect(() => validateOrderPayload(body)).toThrow();
+  });
+});
+
+describe('strict request shapes', () => {
+  const valid = { customerId: 'cust_1', items: [{ name: 'Pack', quantity: 1, unitPriceEur: 2 }] };
+
+  it('rejects a field an order, a fault config, a replay or poll options do not have', () => {
+    expect(() => validateOrderPayload({ ...valid, discount: 5 })).toThrow('Unknown order field: discount');
+    expect(() => validateFaultConfig({ mode: 'HEALTHY', speed: 1 })).toThrow('Unknown fault configuration field: speed');
+    expect(() => validateRetryBatch({ ids: ['a'], force: true })).toThrow('Unknown replay field: force');
+    expect(() => validatePollRequest({ batchSize: 5, force: true })).toThrow(PollOptionsError);
+  });
+
+  it('bounds the customer id and the number of items', () => {
+    expect(() => validateOrderPayload({ ...valid, customerId: 'c'.repeat(MAX_CUSTOMER_ID_LENGTH + 1) })).toThrow(/customerId may have at most/);
+    expect(() => validateOrderPayload({ ...valid, items: Array.from({ length: MAX_ORDER_ITEMS + 1 }, () => valid.items[0]) })).toThrow(/items may hold at most/);
+    expect(validateOrderPayload({ ...valid, customerId: 'c'.repeat(MAX_CUSTOMER_ID_LENGTH) }).customerId).toHaveLength(MAX_CUSTOMER_ID_LENGTH);
+  });
+
+  it('reads poll options and event ids', () => {
+    expect(validatePollRequest(undefined)).toEqual({});
+    expect(validatePollRequest({ batchSize: 3 })).toEqual({ batchSize: 3, leaseSeconds: undefined });
+    expect(() => validatePollRequest([])).toThrow(PollOptionsError);
+    expect(validateEventId('evt_1')).toBe('evt_1');
+    expect(() => validateEventId('')).toThrow(ValidationError);
+    expect(() => validateEventId('e'.repeat(101))).toThrow(ValidationError);
   });
 });
 

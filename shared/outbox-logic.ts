@@ -37,12 +37,46 @@ export const CONSUMER_IDS = ['consumer-notifications', 'consumer-inventory', 'co
 export const MAX_RETRY_BATCH = 500;
 export const MAX_EVENT_ID_LENGTH = 100;
 
+/** Size limits for one order, so a request cannot ask the database to store something unbounded. */
+export const MAX_CUSTOMER_ID_LENGTH = 100;
+export const MAX_ORDER_ITEMS = 50;
+export const MAX_ITEM_NAME_LENGTH = 200;
+
 export const BROKER_MODES = ['HEALTHY', 'PARTIAL_FAILURES', 'FULL_OUTAGE'] as const;
 /** Share of deliveries that fail when the broker enters partial-failure mode without a rate. */
 export const PARTIAL_FAILURE_PERCENT = 50;
 
 export class PollOptionsError extends Error {}
 export class ValidationError extends Error {}
+
+/** Names the first field of `body` that is not on the list, so a typo fails instead of being ignored. */
+function unknownField(body: object, allowed: readonly string[]): string | undefined {
+  return Object.keys(body).find((key) => !allowed.includes(key));
+}
+
+function describeField(name: string): string {
+  return name.length > 40 ? `${name.slice(0, 40)}...` : name;
+}
+
+/** Reads the optional poll options, `{ batchSize, leaseSeconds }`. Both may be left out; anything else is rejected. */
+export function validatePollRequest(body: unknown): { batchSize?: unknown; leaseSeconds?: unknown } {
+  if (body === undefined) return {};
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new PollOptionsError('Polling options must be a JSON object');
+  }
+  const unknown = unknownField(body, ['batchSize', 'leaseSeconds']);
+  if (unknown !== undefined) throw new PollOptionsError(`Unknown polling option: ${describeField(unknown)}`);
+  const { batchSize, leaseSeconds } = body as Record<string, unknown>;
+  return { batchSize, leaseSeconds };
+}
+
+/** An event id taken from a URL: not empty and no longer than the ids the relay creates. */
+export function validateEventId(id: unknown): string {
+  if (typeof id !== 'string' || id.trim() === '' || id.length > MAX_EVENT_ID_LENGTH) {
+    throw new ValidationError(`Event id must be a non-empty string of at most ${MAX_EVENT_ID_LENGTH} characters`);
+  }
+  return id;
+}
 
 export function validatePollOptions(batchSize: unknown, leaseSeconds: unknown): { batchSize: number; leaseSeconds: number } {
   if (typeof batchSize !== 'number' || !Number.isInteger(batchSize) || batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
@@ -150,6 +184,8 @@ export function validateFaultConfig(body: unknown): Partial<BrokerFaultConfig> {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new ValidationError('Fault configuration must be a JSON object');
   }
+  const unknownFault = unknownField(body, ['mode', 'failureRatePercent', 'simulatedLatencyMs']);
+  if (unknownFault !== undefined) throw new ValidationError(`Unknown fault configuration field: ${describeField(unknownFault)}`);
   const { mode, failureRatePercent, simulatedLatencyMs } = body as Record<string, unknown>;
   const patch: Partial<BrokerFaultConfig> = {};
   if (mode !== undefined) {
@@ -184,7 +220,7 @@ export function validateRetryPolicy(body: unknown): Partial<RetryPolicy> {
   const fields = Object.keys(RETRY_POLICY_LIMITS) as Array<keyof RetryPolicy>;
   const unknown = Object.keys(body).filter((key) => !(fields as string[]).includes(key));
   if (unknown.length > 0) {
-    throw new ValidationError(`Unknown retry policy field: ${unknown[0]}`);
+    throw new ValidationError(`Unknown retry policy field: ${describeField(unknown[0])}`);
   }
   const patch: Partial<RetryPolicy> = {};
   for (const field of fields) {
@@ -265,17 +301,32 @@ export function validateOrderPayload(body: unknown): CreateOrderPayload {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new ValidationError('Order must be a JSON object');
   }
+  const unknownOrder = unknownField(body, ['customerId', 'items', 'currency']);
+  if (unknownOrder !== undefined) throw new ValidationError(`Unknown order field: ${describeField(unknownOrder)}`);
   const { customerId, items, currency } = body as Record<string, unknown>;
   if (typeof customerId !== 'string' || customerId.trim() === '' || !Array.isArray(items) || items.length === 0) {
     throw new ValidationError('customerId and non-empty items array are required');
+  }
+  if (customerId.trim().length > MAX_CUSTOMER_ID_LENGTH) {
+    throw new ValidationError(`customerId may have at most ${MAX_CUSTOMER_ID_LENGTH} characters`);
+  }
+  if (items.length > MAX_ORDER_ITEMS) {
+    throw new ValidationError(`items may hold at most ${MAX_ORDER_ITEMS} entries`);
   }
   if (currency !== undefined && (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency))) {
     throw new ValidationError('currency must be a three-letter uppercase code');
   }
   const cleaned = items.map((item, index) => {
-    const row = (item ?? {}) as Record<string, unknown>;
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      throw new ValidationError(`items[${index}] must be an object`);
+    }
+    // Extra fields on an item are dropped below, as they always were; the order itself is strict.
+    const row = item as Record<string, unknown>;
     if (typeof row.name !== 'string' || row.name.trim() === '') {
       throw new ValidationError(`items[${index}].name is required`);
+    }
+    if (row.name.length > MAX_ITEM_NAME_LENGTH) {
+      throw new ValidationError(`items[${index}].name may have at most ${MAX_ITEM_NAME_LENGTH} characters`);
     }
     if (typeof row.quantity !== 'number' || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > 1000) {
       throw new ValidationError(`items[${index}].quantity must be an integer between 1 and 1000`);
@@ -296,6 +347,8 @@ export function validateRetryBatch(body: unknown): string[] {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new ValidationError('Replay request must be a JSON object');
   }
+  const unknownBatch = unknownField(body, ['ids']);
+  if (unknownBatch !== undefined) throw new ValidationError(`Unknown replay field: ${describeField(unknownBatch)}`);
   const { ids } = body as Record<string, unknown>;
   if (!Array.isArray(ids) || ids.length === 0) {
     throw new ValidationError('ids must be a non-empty array of event ids');
