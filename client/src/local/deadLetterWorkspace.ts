@@ -77,6 +77,8 @@ export interface WorkspaceState {
   readError: string;
   /** Set when browser storage failed, so changes may not be kept. */
   saveError: string;
+  /** Whether the browser agreed to keep the saved workspace when it runs low on space; unknown until the first save. */
+  persistence: 'unknown' | 'granted' | 'denied' | 'unsupported';
 }
 
 const SAVE_DELAY_MS = 400;
@@ -102,7 +104,9 @@ let state: WorkspaceState = {
   notice: '',
   readError: '',
   saveError: '',
+  persistence: 'unknown',
 };
+let persistenceAsked = false;
 let backup: BackupMark = START_MARK;
 let revision = 0;
 let ready: Promise<void> | undefined;
@@ -284,10 +288,28 @@ async function conflictFallback(error: unknown): Promise<void> {
   publish({ saveError: error instanceof Error ? error.message : 'The workspace could not be saved. Export your files to keep your work.' });
 }
 
+/** After the first successful save, once per page load, asks the browser not to clear the workspace under storage pressure. */
+async function askForPersistence(): Promise<void> {
+  if (persistenceAsked) return;
+  persistenceAsked = true;
+  const storage = typeof navigator === 'undefined' ? undefined : navigator.storage;
+  if (!storage || typeof storage.persist !== 'function') {
+    publish({ persistence: 'unsupported' });
+    return;
+  }
+  try {
+    const kept = (typeof storage.persisted === 'function' && (await storage.persisted())) || (await storage.persist());
+    publish({ persistence: kept ? 'granted' : 'denied' });
+  } catch {
+    persistenceAsked = false;
+  }
+}
+
 async function persist(): Promise<void> {
   try {
     revision = await saveWorkspace(toStored(), { expectedRevision: revision });
     publish({ hasWorkspace: true, saveError: '' });
+    void askForPersistence();
   } catch (error) {
     await conflictFallback(error);
   }
@@ -323,6 +345,7 @@ async function replaceRecords(records: DeadLetterRecord[], source: ImportSummary
   revision = await saveWorkspace({ version: 1, source, records, selected: [], view, planner: state.planner, backup } satisfies StoredWorkspace, { mode: 'workspace' });
   ready = Promise.resolve();
   publish({ ...next, ready: true, mode: 'workspace', hasWorkspace: true, readError: '', saveError: '', notice: '' });
+  void askForPersistence();
 }
 
 export function importDeadLetters(report: ImportReport): Promise<void> {

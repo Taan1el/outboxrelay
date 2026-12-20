@@ -295,6 +295,12 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({ importOpen, onImport
           {inWorkspace && state.hasWorkspace && state.unbackedPlanner && (
             <p className="workspace-note">Your planner settings are saved in this browser only. Export the policy to keep a copy.</p>
           )}
+          {inWorkspace && state.hasWorkspace && state.persistence === 'granted' && (
+            <p className="workspace-note">Your browser will keep this workspace when it runs low on space. Clearing site data still removes it.</p>
+          )}
+          {inWorkspace && state.hasWorkspace && state.persistence === 'denied' && (
+            <p className="workspace-note">Your browser may clear this workspace when it runs low on space. Export your files to keep a copy.</p>
+          )}
           {state.notice && (
             <p className="workspace-note">
               {state.notice}{' '}

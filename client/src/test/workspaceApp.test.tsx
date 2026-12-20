@@ -360,6 +360,27 @@ describe('another tab', () => {
   });
 });
 
+describe('storage persistence', () => {
+  afterEach(() => {
+    delete (navigator as unknown as { storage?: unknown }).storage;
+  });
+
+  it.each([
+    [true, 'Your browser will keep this workspace when it runs low on space. Clearing site data still removes it.'],
+    [false, 'Your browser may clear this workspace when it runs low on space. Export your files to keep a copy.'],
+  ])('says plainly what the browser answered (%s)', async (granted, sentence) => {
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: { persist: vi.fn().mockResolvedValue(granted), persisted: vi.fn().mockResolvedValue(false) },
+    });
+    const { user } = await openApp();
+    await enterWorkspace(user);
+    expect(screen.queryByText(sentence)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use the sample dead letters' }));
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+  });
+});
+
 describe('focus when the control that had it goes away', () => {
   it('moves to the section heading after the sample replaces the empty state', async () => {
     const { user } = await openApp();
