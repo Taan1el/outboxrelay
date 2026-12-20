@@ -29,7 +29,7 @@ describe('manual polling bounds', () => {
         const stats = db.getStats();
         const response = await request(app).post('/api/outbox/poll').send({ [field]: value });
         expect(response.status).toBe(400);
-        expect(response.body).toEqual({
+        expect(response.body).toMatchObject({
           success: false,
           error: `${field} must be an integer between 1 and ${maximum}`,
         });

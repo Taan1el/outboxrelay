@@ -24,6 +24,7 @@ import { runRelayCycle } from '../../../shared/relay.js';
 
 export { PollOptionsError };
 
+
 export class OutboxService {
   private db: OutboxDatabase;
   private brokerFaultConfig: BrokerFaultConfig = {
@@ -134,6 +135,17 @@ export class OutboxService {
     this.db.clearSavedRetryPolicy();
     this.retryPolicy = { ...this.startupRetryPolicy };
     return this.getRetryPolicy();
+  }
+
+  /** Throws when the database cannot answer; used by the readiness probe. */
+  public ping(): void {
+    this.db.ping();
+  }
+
+  /** Stops the background poller and closes the database. A cycle cut short is retried: its leases expire. */
+  public close(): void {
+    this.stopBackgroundPoller();
+    this.db.close();
   }
 
   public getOrders(): Order[] {
