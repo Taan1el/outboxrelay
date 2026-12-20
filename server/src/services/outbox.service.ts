@@ -1,5 +1,5 @@
 import { OutboxDatabase } from '../db/database.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type {
   Order,
   OutboxEvent,
@@ -24,6 +24,22 @@ import { runRelayCycle } from '../../../shared/relay.js';
 
 export { PollOptionsError };
 
+/** The Idempotency-Key was used before for a different order. */
+export class IdempotencyKeyReuseError extends Error {
+  constructor() {
+    super('This Idempotency-Key was already used with a different order. Send a new key for a new order.');
+  }
+}
+
+/** Same order, same hash: customer, items in order and currency, with the default currency filled in. */
+export function orderFingerprint(payload: CreateOrderPayload): string {
+  const canonical = JSON.stringify({
+    customerId: payload.customerId,
+    currency: payload.currency ?? 'EUR',
+    items: payload.items.map((item) => ({ name: item.name, quantity: item.quantity, unitPriceEur: item.unitPriceEur })),
+  });
+  return createHash('sha256').update(canonical).digest('hex');
+}
 
 export class OutboxService {
   private db: OutboxDatabase;
@@ -72,10 +88,35 @@ export class OutboxService {
    * exist or neither does.
    */
   public createOrder(payload: CreateOrderPayload): { order: Order; event: OutboxEvent } {
+    return this.createOrderOnce(payload).result;
+  }
+
+  /**
+   * Creates the order once per Idempotency-Key. A repeat with the same order returns the
+   * first response (`replayed` is true) and writes nothing; a repeat with a different order
+   * throws IdempotencyKeyReuseError. Without a key this is the same as createOrder. The check
+   * and the insert run in one synchronous call, so two requests cannot both be in flight.
+   */
+  public createOrderOnce(
+    payload: CreateOrderPayload,
+    idempotencyKey?: string,
+  ): { result: { order: Order; event: OutboxEvent }; replayed: boolean } {
+    const fingerprint = idempotencyKey ? orderFingerprint(payload) : '';
+    if (idempotencyKey) {
+      const saved = this.db.findIdempotencyKey(idempotencyKey);
+      if (saved) {
+        if (saved.fingerprint !== fingerprint) throw new IdempotencyKeyReuseError();
+        return { result: JSON.parse(saved.responseJson), replayed: true };
+      }
+    }
     const stamp = randomUUID();
     const result = buildOrderWithEvent(payload, { orderId: `ord_${stamp}`, eventId: `evt_${stamp}` }, new Date());
-    this.db.createOrderWithOutboxEvent(result.order, result.event);
-    return result;
+    this.db.createOrderWithOutboxEvent(
+      result.order,
+      result.event,
+      idempotencyKey ? { key: idempotencyKey, fingerprint, responseJson: JSON.stringify(result) } : undefined,
+    );
+    return { result, replayed: false };
   }
 
   /**
