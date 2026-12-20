@@ -274,6 +274,25 @@ textarea {
   color: var(--bad);
 }
 
+.field-error {
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.error-summary-list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.error-summary-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--bad);
+  text-decoration: underline;
+}
+
 .alert {
   display: flex;
   align-items: center;

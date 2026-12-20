@@ -10,6 +10,7 @@ import {
 } from '../../../shared/outbox-logic.js';
 import { resetRetryPolicy, updateBrokerFault, updateRetryPolicy } from '../services/index.js';
 import { formatClock } from '../utils/format.js';
+import { ErrorSummary, FieldError, type FormProblem } from './ErrorSummary.js';
 
 type Mode = BrokerFaultConfig['mode'];
 
@@ -79,6 +80,23 @@ export function parseFailureRate(text: string): number | null {
   return rate <= 100 ? rate : null;
 }
 
+/** What is wrong with each retry-policy field, in words that say how to fix it. Empty when every field can be sent. */
+export function policyProblems(draft: PolicyDraft): Array<FormProblem & { field: string }> {
+  const problems: Array<FormProblem & { field: string }> = [];
+  for (const { key, id, label } of POLICY_FIELDS) {
+    const { min, max } = RETRY_POLICY_LIMITS[key];
+    const text = draft[key].trim();
+    if (text === '') {
+      problems.push({ field: id, message: `${label} is empty. Enter a whole number from ${min} to ${max}.` });
+    } else if (!/^\d+$/.test(text) || Number(text) < min || Number(text) > max) {
+      problems.push({ field: id, message: `${label} must be a whole number from ${min} to ${max}. Change it and apply again.` });
+    }
+  }
+  return problems;
+}
+
+const BROKER_RATE_PROBLEM = 'Failure rate must be a whole number from 0 to 100. Enter a value such as 50.';
+
 const toDraft = (policy: RetryPolicy): PolicyDraft => ({
   maxAttempts: String(policy.maxAttempts),
   backoffBaseMs: String(policy.backoffBaseMs),
@@ -97,11 +115,15 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
   const [latencyMs, setLatencyMs] = useState(30);
   const [isUpdating, setIsUpdating] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [brokerProblems, setBrokerProblems] = useState<FormProblem[]>([]);
 
   const [policyDraft, setPolicyDraft] = useState<PolicyDraft>(() => toDraft(retryPolicy));
   const [isSavingPolicy, setIsSavingPolicy] = useState(false);
   const [policyMessage, setPolicyMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [policyFormProblems, setPolicyFormProblems] = useState<FormProblem[]>([]);
   const { maxAttempts, backoffBaseMs, backoffMaxMs } = retryPolicy;
+  const fieldProblem = (id: string) => policyFormProblems.find((problem) => problem.field === id)?.message;
+  const rateProblem = brokerProblems.find((problem) => problem.field === 'broker-failure-rate')?.message;
   const previewPolicy = draftPolicy(policyDraft, retryPolicy);
   const parsedRate = parseFailureRate(rateDraft);
   const showRate = selectedMode === 'PARTIAL_FAILURES';
@@ -126,8 +148,12 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
 
   const handlePolicyApply = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSavingPolicy(true);
     setPolicyMessage(null);
+    const found = policyProblems(policyDraft);
+    setPolicyFormProblems(found);
+    // The values stay in the fields; nothing is sent until each one can be.
+    if (found.length > 0) return;
+    setIsSavingPolicy(true);
     try {
       const saved = await updateRetryPolicy({
         maxAttempts: Number(policyDraft.maxAttempts),
@@ -138,7 +164,7 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
       setPolicyMessage({ text: `Retry policy saved: ${attempts} before dead letter. It applies from each event's next failure.`, failed: false });
       onConfigChanged();
     } catch (err) {
-      setPolicyMessage({ text: err instanceof Error ? err.message : 'The retry policy could not be changed', failed: true });
+      setPolicyFormProblems([{ message: err instanceof Error ? err.message : 'The retry policy could not be changed' }]);
     } finally {
       setIsSavingPolicy(false);
     }
@@ -147,13 +173,14 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
   const handlePolicyReset = async () => {
     setIsSavingPolicy(true);
     setPolicyMessage(null);
+    setPolicyFormProblems([]);
     try {
       const restored = await resetRetryPolicy();
       const attempts = restored.maxAttempts === 1 ? '1 attempt' : `${restored.maxAttempts} attempts`;
       setPolicyMessage({ text: `Default retry policy restored: ${attempts} before dead letter.`, failed: false });
       onConfigChanged();
     } catch (err) {
-      setPolicyMessage({ text: err instanceof Error ? err.message : 'The retry policy could not be reset', failed: true });
+      setPolicyFormProblems([{ message: err instanceof Error ? err.message : 'The retry policy could not be reset' }]);
     } finally {
       setIsSavingPolicy(false);
     }
@@ -161,19 +188,20 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage(null);
     if (showRate && parsedRate === null) {
-      setMessage({ text: 'Enter a failure rate from 0 to 100.', failed: true });
+      setBrokerProblems([{ field: 'broker-failure-rate', message: BROKER_RATE_PROBLEM }]);
       return;
     }
+    setBrokerProblems([]);
     setIsUpdating(true);
-    setMessage(null);
     try {
       await updateBrokerFault({ mode: selectedMode, simulatedLatencyMs: latencyMs, ...(showRate ? { failureRatePercent: parsedRate ?? undefined } : {}) });
       const label = MODES.find((m) => m.value === selectedMode)?.label.toLowerCase();
       setMessage({ text: showRate ? `Broker set to ${label}: ${parsedRate}% of deliveries fail.` : `Broker set to ${label}.`, failed: false });
       onConfigChanged();
     } catch (err) {
-      setMessage({ text: err instanceof Error ? err.message : 'The broker setting could not be changed', failed: true });
+      setBrokerProblems([{ message: err instanceof Error ? err.message : 'The broker setting could not be changed' }]);
     } finally {
       setIsUpdating(false);
     }
@@ -185,7 +213,8 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
         Fault simulator
       </h2>
       <div className="fault-layout">
-        <form onSubmit={handleApply} className="fault-form">
+        <form onSubmit={handleApply} className="fault-form" noValidate>
+          <ErrorSummary problems={brokerProblems} titleId="broker-problems-title" />
           <fieldset className="radio-set">
             <legend className="field-label">Broker state</legend>
             {MODES.map((m) => (
@@ -222,7 +251,10 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
                 value={rateDraft}
                 onChange={(e) => setRateDraft(e.target.value)}
                 disabled={isUpdating}
+                aria-invalid={rateProblem ? true : undefined}
+                aria-describedby={rateProblem ? 'broker-failure-rate-error' : undefined}
               />
+              <FieldError id="broker-failure-rate-error" message={rateProblem} />
             </div>
           )}
 
@@ -248,13 +280,14 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
           <button type="submit" className="btn btn-primary" disabled={isUpdating}>
             {isUpdating ? 'Applying' : 'Apply broker settings'}
           </button>
-          <output className="form-result">{message && <span className={message.failed ? 'text-bad' : undefined}>{message.text}</span>}</output>
+          <output className="form-result">{message && <span>{message.text}</span>}</output>
         </form>
 
-        <form onSubmit={handlePolicyApply} className="fault-form" aria-labelledby="retry-policy-heading">
+        <form onSubmit={handlePolicyApply} className="fault-form" aria-labelledby="retry-policy-heading" noValidate>
           <h3 id="retry-policy-heading" className="panel-heading">
             Retry policy
           </h3>
+          <ErrorSummary problems={policyFormProblems} titleId="policy-problems-title" />
           <div className="policy-fields">
             {POLICY_FIELDS.map((field) => (
               <div key={field.key} className="field">
@@ -272,7 +305,10 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
                   value={policyDraft[field.key]}
                   onChange={(e) => setPolicyDraft((draft) => ({ ...draft, [field.key]: e.target.value }))}
                   disabled={isSavingPolicy}
+                  aria-invalid={fieldProblem(field.id) ? true : undefined}
+                  aria-describedby={fieldProblem(field.id) ? `${field.id}-error` : undefined}
                 />
+                <FieldError id={`${field.id}-error`} message={fieldProblem(field.id)} />
               </div>
             ))}
           </div>
@@ -314,9 +350,7 @@ export const FaultSimulator: React.FC<FaultSimulatorProps> = ({ currentMode, cur
               Use default policy
             </button>
           </div>
-          <output className="form-result">
-            {policyMessage && <span className={policyMessage.failed ? 'text-bad' : undefined}>{policyMessage.text}</span>}
-          </output>
+          <output className="form-result">{policyMessage && <span>{policyMessage.text}</span>}</output>
         </form>
 
         <div className="fault-results">

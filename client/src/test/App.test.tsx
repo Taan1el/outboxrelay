@@ -255,8 +255,17 @@ describe('OutboxRelay operations console', () => {
     await user.type(rate, '101');
     expect(within(preview).getByText('Enter a failure rate from 0 to 100 to see what this policy does.')).toBeInTheDocument();
     fireEvent.submit(rate.closest('form')!);
-    expect(await screen.findByText('Enter a failure rate from 0 to 100.')).toBeInTheDocument();
+    // The summary takes focus and links to the field; the same words sit beside the field.
+    const summary = await screen.findByRole('group', { name: 'There is a problem' });
+    await waitFor(() => expect(summary).toHaveFocus());
+    const message = 'Failure rate must be a whole number from 0 to 100. Enter a value such as 50.';
+    expect(within(summary).getByRole('link', { name: message })).toHaveAttribute('href', '#broker-failure-rate');
+    expect(rate).toHaveAccessibleDescription(`Error: ${message}`);
+    expect(rate).toBeInvalid();
+    expect(rate).toHaveValue(101);
     expect(calledWith('POST', '/broker/fault-config')).toHaveLength(0);
+    await userEvent.setup().click(within(summary).getByRole('link', { name: message }));
+    expect(rate).toHaveFocus();
 
     await user.clear(rate);
     await user.type(rate, '0');
@@ -356,6 +365,46 @@ describe('OutboxRelay operations console', () => {
     await user.click(screen.getByRole('button', { name: 'Apply retry policy' }));
     expect(await screen.findByText(policyError)).toHaveClass('text-bad');
     expect(screen.getByText(/retried after 2 s, 4 s/)).toBeInTheDocument();
+    // A server refusal has no single field to blame, so the summary lists it without a link and keeps focus.
+    const summary = screen.getByRole('group', { name: 'There is a problem' });
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(within(summary).queryByRole('link')).toBeNull();
+    expect(max).toHaveValue(1000);
+  });
+
+  it('shows a summary that links to each retry policy field that cannot be sent, and keeps what was typed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('98.3%');
+    const attempts = screen.getByLabelText('Attempt limit');
+    const base = screen.getByLabelText('First retry delay (ms)');
+    await user.clear(attempts);
+    await user.type(attempts, '15');
+    await user.clear(base);
+    await user.click(screen.getByRole('button', { name: 'Apply retry policy' }));
+
+    const summary = await screen.findByRole('group', { name: 'There is a problem' });
+    await waitFor(() => expect(summary).toHaveFocus());
+    const links = within(summary).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Attempt limit must be a whole number from 1 to 10. Change it and apply again.',
+      'First retry delay (ms) is empty. Enter a whole number from 100 to 60000.',
+    ]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['#policy-attempts', '#policy-base']);
+    expect(attempts).toBeInvalid();
+    expect(attempts).toHaveValue(15);
+    expect(base).toHaveValue(null);
+    expect(calledWith('POST', '/outbox/retry-policy')).toHaveLength(0);
+
+    await user.click(links[1]);
+    expect(base).toHaveFocus();
+
+    await user.type(base, '2000');
+    await user.clear(attempts);
+    await user.type(attempts, '4');
+    await user.click(screen.getByRole('button', { name: 'Apply retry policy' }));
+    await waitFor(() => expect(calledWith('POST', '/outbox/retry-policy')).toHaveLength(1));
+    expect(screen.queryByRole('group', { name: 'There is a problem' })).toBeNull();
   });
 
   it('lists events waiting for a retry in the fault simulator', async () => {
