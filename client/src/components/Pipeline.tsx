@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Play, RotateCcw } from 'lucide-react';
 import type { OutboxEvent, OutboxEventStatus } from '../../../shared/types.js';
 import { retryDeadLetter } from '../services/index.js';
@@ -28,12 +28,29 @@ export const Pipeline: React.FC<PipelineProps> = ({ events, isPolling, maxAttemp
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
+  const lanes = useRef<HTMLDivElement>(null);
+  // The replayed row leaves the dead-letter lane; focus then goes to the row that took its place.
+  const focusAfter = useRef<{ id: string; index: number } | null>(null);
+
+  useEffect(() => {
+    const pending = focusAfter.current;
+    if (!pending || events.some((e) => e.id === pending.id && e.status === 'DEAD_LETTER')) return;
+    focusAfter.current = null;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected || (active instanceof HTMLButtonElement && active.disabled);
+    if (!lost) return;
+    const buttons = lanes.current?.querySelectorAll<HTMLButtonElement>('button[data-replay]');
+    const target = buttons && buttons.length > 0 ? buttons[Math.min(pending.index, buttons.length - 1)] : document.getElementById('lane-DEAD_LETTER');
+    target?.focus();
+  }, [events]);
 
   const handleReplay = async (eventId: string) => {
     setReplayingId(eventId);
     setReplayError(null);
     try {
       await retryDeadLetter(eventId);
+      const deadLetters = events.filter((e) => e.status === 'DEAD_LETTER').sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      focusAfter.current = { id: eventId, index: Math.max(0, deadLetters.findIndex((e) => e.id === eventId)) };
       onReplayed();
     } catch (err) {
       setReplayError(err instanceof Error ? err.message : 'The event could not be replayed');
@@ -57,7 +74,7 @@ export const Pipeline: React.FC<PipelineProps> = ({ events, isPolling, maxAttemp
 
       {replayError && <p className="text-bad form-result">{replayError}</p>}
 
-      <div className="lanes">
+      <div className="lanes" ref={lanes}>
         {LANES.map((lane) => {
           const rows = events
             .filter((e) => e.status === lane.status)
@@ -68,7 +85,7 @@ export const Pipeline: React.FC<PipelineProps> = ({ events, isPolling, maxAttemp
           return (
             <section key={lane.status} className="lane" aria-labelledby={headingId}>
               <header className="lane-head">
-                <h3 id={headingId} className="lane-title">
+                <h3 id={headingId} className="lane-title" tabIndex={-1}>
                   <span className={`status-dot ${lane.tone}`} aria-hidden="true" />
                   {lane.title}
                 </h3>
@@ -106,7 +123,7 @@ export const Pipeline: React.FC<PipelineProps> = ({ events, isPolling, maxAttemp
                         {evt.status === 'DEAD_LETTER' && (
                           <>
                             <p className="row-meta">{evt.errorMessage ?? 'No error recorded'}</p>
-                            <button type="button" className="btn btn-secondary" onClick={() => handleReplay(evt.id)} disabled={replayingId === evt.id}>
+                            <button type="button" className="btn btn-secondary" data-replay onClick={() => handleReplay(evt.id)} disabled={replayingId === evt.id}>
                               <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
                               {replayingId === evt.id ? 'Replaying' : 'Replay'}
                               <span className="sr-only">{` ${evt.id}`}</span>

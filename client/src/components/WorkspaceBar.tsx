@@ -180,12 +180,19 @@ export const IssueList: React.FC<{ title: string; issues: ImportIssue[]; hidden:
 export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({ importOpen, onImportOpenChange }) => {
   const state = useSyncExternalStore(subscribeWorkspace, workspaceState, workspaceState);
   const importButton = useRef<HTMLButtonElement>(null);
+  const modeSelect = useRef<HTMLSelectElement>(null);
   const clearButton = useRef<HTMLButtonElement>(null);
   const confirmClear = useRef<HTMLButtonElement>(null);
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
+  // Dismissing a message removes the button that was focused, so focus moves to the first control instead of the page.
+  const dismiss = () => {
+    dismissNotice();
+    const target = importButton.current && !importButton.current.disabled ? importButton.current : modeSelect.current;
+    target?.focus();
+  };
 
   useEffect(() => {
     void initializeWorkspace().catch(() => undefined);
@@ -235,6 +242,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({ importOpen, onImport
             </label>
             <select
               id="workspace-data-source"
+              ref={modeSelect}
               value={state.mode}
               disabled={busy}
               onChange={(e) => void run(() => chooseWorkspaceMode(e.target.value as WorkspaceMode))}
@@ -290,7 +298,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({ importOpen, onImport
           {state.notice && (
             <p className="workspace-note">
               {state.notice}{' '}
-              <button type="button" className="link-btn" onClick={dismissNotice}>
+              <button type="button" className="link-btn" onClick={dismiss}>
                 Dismiss
               </button>
             </p>
@@ -304,7 +312,7 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({ importOpen, onImport
         {state.saveError && (
           <p role="alert" className="text-bad workspace-note">
             {state.saveError}{' '}
-            <button type="button" className="link-btn" onClick={dismissNotice}>
+            <button type="button" className="link-btn" onClick={dismiss}>
               Dismiss
             </button>
           </p>

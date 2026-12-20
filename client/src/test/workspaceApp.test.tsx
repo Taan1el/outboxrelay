@@ -360,6 +360,46 @@ describe('another tab', () => {
   });
 });
 
+describe('focus when the control that had it goes away', () => {
+  it('moves to the section heading after the sample replaces the empty state', async () => {
+    const { user } = await openApp();
+    await enterWorkspace(user);
+    await user.click(screen.getByRole('button', { name: 'Use the sample dead letters' }));
+    await screen.findByRole('list', { name: 'Groups by error' });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Dead letters' })).toHaveFocus());
+  });
+
+  it('moves to the first event that was just revealed when Show more disappears', async () => {
+    const { user } = await openApp();
+    await enterWorkspace(user);
+    const rows = Array.from({ length: 60 }, (_, i) => `evt_${String(i + 1).padStart(3, '0')},ORDER_CREATED,"{}",3,Broker timeout`);
+    await importFile(user, csvFile(`id,type,payload,retry_count,last_error\n${rows.join('\n')}`));
+    await user.click(await screen.findByRole('button', { name: 'Import into workspace' }));
+    await screen.findByRole('list', { name: 'Groups by error' });
+    await user.click(screen.getByRole('button', { name: /Show events \(60\)/ }));
+    await user.click(screen.getByRole('button', { name: /Show 10 more of 10/ }));
+    expect(screen.queryByRole('button', { name: /more of/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /evt_051/ })).toHaveFocus());
+  });
+
+  it('moves to the first control when a notice is dismissed', async () => {
+    const { user } = await openApp();
+    await enterWorkspace(user);
+    await user.click(screen.getByRole('button', { name: 'Use the sample dead letters' }));
+    await screen.findByRole('list', { name: 'Groups by error' });
+    vi.resetModules();
+    const storage = await import('../local/workspace.js');
+    const saved = await storage.loadWorkspace<Record<string, unknown>>();
+    await act(async () => {
+      await storage.saveWorkspace({ ...saved!.data, selected: ['evt_1001'] }, { expectedRevision: saved!.revision });
+    });
+    await screen.findByText(/Another tab changed this workspace/);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(/Another tab changed this workspace/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import dead letters' })).toHaveFocus();
+  });
+});
+
 describe('retry and lease planner', () => {
   async function openPlanner() {
     const app = await openApp();

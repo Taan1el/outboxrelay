@@ -69,6 +69,17 @@ const GroupRow: React.FC<GroupRowProps> = ({ group, by, selected, expanded, even
   }, [some]);
   const listId = `events-${by}-${group.key.replace(/[^a-zA-Z0-9]/g, '_')}`;
   const shown = group.records.slice(0, eventLimit);
+  const eventList = useRef<HTMLUListElement>(null);
+  // Where the newly shown events start, so focus can go there when the button that asked for them disappears.
+  const revealedFrom = useRef<number | null>(null);
+  useEffect(() => {
+    const from = revealedFrom.current;
+    if (from === null) return;
+    revealedFrom.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    eventList.current?.querySelectorAll<HTMLElement>('input[type="checkbox"]')[from]?.focus();
+  }, [eventLimit]);
   // Raw messages only add something when they differ from the label.
   const examples = group.examples.filter((example) => example !== group.key).map(clip);
 
@@ -100,7 +111,7 @@ const GroupRow: React.FC<GroupRowProps> = ({ group, by, selected, expanded, even
         <span className="sr-only">{` in ${group.key}`}</span>
       </button>
       {expanded && (
-        <ul id={listId} className="event-rows">
+        <ul id={listId} className="event-rows" ref={eventList}>
           {shown.map((record) => (
             <li key={record.id} className="event-row">
               <label className="check-option event-option">
@@ -130,7 +141,14 @@ const GroupRow: React.FC<GroupRowProps> = ({ group, by, selected, expanded, even
           ))}
           {group.records.length > shown.length && (
             <li>
-              <button type="button" className="btn btn-secondary lane-more" onClick={() => onMore(group.key)}>
+              <button
+                type="button"
+                className="btn btn-secondary lane-more"
+                onClick={() => {
+                  revealedFrom.current = shown.length;
+                  onMore(group.key);
+                }}
+              >
                 {`Show ${Math.min(EVENT_PAGE, group.records.length - shown.length)} more of ${group.records.length - shown.length}`}
               </button>
             </li>
@@ -152,6 +170,17 @@ export const DeadLetterWorkbench: React.FC<WorkbenchProps> = ({ onImport }) => {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [eventLimits, setEventLimits] = useState<Record<string, number>>({});
   const [groupLimit, setGroupLimit] = useState(GROUP_PAGE);
+  const groupList = useRef<HTMLUListElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const groupsRevealedFrom = useRef<number | null>(null);
+  useEffect(() => {
+    const from = groupsRevealedFrom.current;
+    if (from === null) return;
+    groupsRevealedFrom.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    groupList.current?.querySelectorAll<HTMLElement>('.group-toggle')[from]?.focus();
+  }, [groupLimit]);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [flash, setFlash] = useState('');
   const [busy, setBusy] = useState(false);
@@ -220,6 +249,8 @@ export const DeadLetterWorkbench: React.FC<WorkbenchProps> = ({ onImport }) => {
     try {
       await importSampleDeadLetters(sampleDeadLetters());
       setFlash('');
+      // The empty-state buttons are gone now; focus goes to the section heading.
+      requestAnimationFrame(() => heading.current?.focus());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The sample could not be saved.');
     } finally {
@@ -229,7 +260,7 @@ export const DeadLetterWorkbench: React.FC<WorkbenchProps> = ({ onImport }) => {
 
   return (
     <section aria-labelledby="workbench-heading" className="inspector">
-      <h2 id="workbench-heading" className="section-heading">
+      <h2 id="workbench-heading" className="section-heading" ref={heading} tabIndex={-1}>
         Dead letters
       </h2>
       <p className="section-description">
@@ -337,7 +368,7 @@ export const DeadLetterWorkbench: React.FC<WorkbenchProps> = ({ onImport }) => {
           {groups.length === 0 ? (
             <p className="empty-note">{filtering ? 'No event matches the search and filters.' : 'There are no events to show.'}</p>
           ) : (
-            <ul className="error-groups" aria-label={`Groups by ${GROUP_OPTIONS.find((option) => option.value === groupBy)?.label.toLowerCase()}`}>
+            <ul className="error-groups" ref={groupList} aria-label={`Groups by ${GROUP_OPTIONS.find((option) => option.value === groupBy)?.label.toLowerCase()}`}>
               {groups.slice(0, groupLimit).map((group) => (
                 <GroupRow
                   key={`${groupBy}:${group.key}`}
@@ -355,7 +386,14 @@ export const DeadLetterWorkbench: React.FC<WorkbenchProps> = ({ onImport }) => {
             </ul>
           )}
           {groups.length > groupLimit && (
-            <button type="button" className="btn btn-secondary lane-more" onClick={() => setGroupLimit((limit) => limit + GROUP_PAGE)}>
+            <button
+              type="button"
+              className="btn btn-secondary lane-more"
+              onClick={() => {
+                groupsRevealedFrom.current = groupLimit;
+                setGroupLimit((limit) => limit + GROUP_PAGE);
+              }}
+            >
               {`Show ${Math.min(GROUP_PAGE, groups.length - groupLimit)} more groups`}
             </button>
           )}

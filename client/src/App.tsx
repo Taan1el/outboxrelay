@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import type { OutboxStats, Order, OutboxEvent, PollCycleResult } from '../../shared/types.js';
 import { DEFAULT_RETRY_POLICY } from '../../shared/outbox-logic.js';
 import { fetchStats, fetchOrders, fetchOutboxEvents, isDemoMode, triggerPoll } from './services/index.js';
@@ -35,6 +35,8 @@ export const App: React.FC = () => {
     if (isDemoMode) void initializeWorkspace().catch(() => undefined);
   }, []);
 
+  const main = useRef<HTMLElement>(null);
+
   const loadData = useCallback(async () => {
     try {
       const [statsData, ordersData, eventsData] = await Promise.all([
@@ -46,10 +48,22 @@ export const App: React.FC = () => {
       setOrders(ordersData);
       setEvents(eventsData);
       setError(null);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
+      return false;
     }
   }, []);
+
+  // Retry removes the alert that holds it when the data loads; focus then goes to the main content, not the page.
+  const retryLoad = async () => {
+    if (await loadData()) {
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || !active.isConnected) main.current?.focus();
+      });
+    }
+  };
 
   useEffect(() => {
     if (inWorkspace) return undefined;
@@ -90,12 +104,12 @@ export const App: React.FC = () => {
           <RetryPlanner />
         </main>
       ) : (
-        <main className="app-main">
+        <main className="app-main" ref={main} tabIndex={-1}>
           {(error || pollError) && (
             <div className="alert" role="alert">
               <span>{error ?? pollError}</span>
               {error && (
-                <button type="button" className="btn btn-secondary" onClick={() => void loadData()}>
+                <button type="button" className="btn btn-secondary" onClick={() => void retryLoad()}>
                   Retry
                 </button>
               )}

@@ -424,6 +424,8 @@ describe('OutboxRelay operations console', () => {
     await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText('98.3%')).toBeInTheDocument();
+    // The Retry button went away with the alert; focus must not fall back to the page.
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   it('refreshes on a timer and stops after unmount', async () => {
