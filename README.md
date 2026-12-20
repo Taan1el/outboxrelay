@@ -99,11 +99,22 @@ No variable is required for the defaults above.
 | `RETRY_MAX_ATTEMPTS` | server | `3` | Failed attempts before an event is dead-lettered (1 to 10). |
 | `RETRY_BACKOFF_BASE_MS` | server | `2000` | Delay before the first retry in milliseconds (100 to 60,000); it doubles after each failure. |
 | `RETRY_BACKOFF_MAX_MS` | server | `60000` | Longest retry delay in milliseconds (100 to 600,000, at least `RETRY_BACKOFF_BASE_MS`). |
+| `LOG_LEVEL` | server | `info` (`silent` under test) | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Reads of the API are logged at `debug`. |
+| `TRUST_PROXY` | server | off | Number of reverse proxies in front of the server (0 to 32), used for the client address behind the rate limits. `true` is not accepted. |
+| `CORS_ORIGINS` | server | none | Comma-separated origins allowed to call the API from another site, for example `https://app.example.com`. Without it the API sends no CORS headers. `*`, `null` and paths are refused at startup. |
+| `RATE_LIMIT_WINDOW_MS` | server | `60000` | Length of the rate limit window (at least 1000). |
+| `RATE_LIMIT_EXPENSIVE_MAX` | server | `30` | Requests per window and client address for `POST /api/outbox/poll` and `POST /api/outbox/dead-letters/retry`; `0` turns the limit off. |
+| `RATE_LIMIT_WRITE_MAX` | server | `120` | Requests per window and client address for the other routes that change data; `0` turns the limit off. |
 | `VITE_API_TARGET` | client (dev only) | `http://localhost:4003` | Where the Vite dev server proxies `/api`. See `client/.env.example`. |
 
 The three `RETRY_*` variables are the starting policy. A policy saved through the API or the console takes precedence over them after a restart, until it is removed with `DELETE /api/outbox/retry-policy`. A `RETRY_*` value outside its range stops the server at startup with a message that names the variable.
 
-The server does not load `.env` files itself; export the variables or start Node with `--env-file`.
+The server does not load `.env` files itself; export the variables or start Node with `--env-file`. A bad `TRUST_PROXY`, `CORS_ORIGINS` or `RATE_LIMIT_*` value stops the server at startup with a message that names it.
+
+### Health, logs and shutdown
+- `GET /livez` answers 200 without touching the database. `GET /readyz` pings the database and answers 503 while the server is shutting down or the database cannot be read. `GET /api/health` is unchanged. The container health check uses `/livez`.
+- Logs are one JSON object per line on stdout (pino). Every request has an id: a plain `X-Request-Id` from the caller is kept, otherwise one is created, and it is returned in the `X-Request-Id` header and in error bodies as `instance`. Authorization headers, cookies and fields named password, token or secret are redacted, and request headers and bodies are not logged.
+- On `SIGTERM` or `SIGINT` the server stops reporting ready, stops accepting connections, closes idle keep-alive connections, waits for requests in flight, stops the relay timer and closes the database. After 10 seconds it closes what is left and exits with code 1; a clean stop exits with 0.
 
 ### Scripts
 | Script | What it does |
@@ -161,7 +172,13 @@ The in-memory store used by the demo and the SQLite store are checked against ea
 
 ## API reference
 
-All responses are `{ "success": true, "data": ... }` or `{ "success": false, "error": "..." }`. Invalid input returns `400` and changes nothing; unexpected errors return `500` with a generic message.
+Successful responses are `{ "success": true, "data": ... }`. Errors are `application/problem+json` (RFC 9457) with `type`, `title`, `status`, `detail` and `instance` (the request id), and they keep `"success": false` and `"error": "..."`, so clients that read `error` keep working. Invalid input returns `400` and changes nothing; unexpected errors return `500` with a generic message and no stack trace, SQL or file path (the details go to the log).
+
+- Bodies must be JSON (`415` otherwise) and at most 64 KB (`413`). Unknown fields in a request body and unknown query parameters are rejected with `400`.
+- `POST /api/outbox/poll` and `POST /api/outbox/dead-letters/retry` are rate limited more tightly than the other writes. Over the limit the answer is `429` with a `Retry-After` header in seconds.
+- API responses carry `Cache-Control: no-store`, and every response carries `X-Content-Type-Options`, `Strict-Transport-Security`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`. The server's own HTML uses the same content security policy as the Pages build.
+- `POST /api/orders` accepts an optional `Idempotency-Key` header (1 to 255 visible characters, no spaces). Sending the same key with the same order within 24 hours returns the first response again (`Idempotent-Replayed: true`) and writes nothing; the same key with a different order returns `422`. Requests run one at a time in the server process, so there is no in-flight state and no `409`. Keys are saved in SQLite with the order.
+- `GET /api/outbox/retry-policy` and the changes to it return a strong `ETag`. `POST` and `DELETE` on the policy take an optional `If-Match`; when it does not match the current policy the answer is `412` and nothing changes. Without the header the last write wins, as before.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -181,7 +198,7 @@ All responses are `{ "success": true, "data": ... }` or `{ "success": false, "er
 
 Request bodies:
 
-- `POST /api/orders`: `{ "customerId": "cust_1", "items": [{ "name": "Pack", "quantity": 2, "unitPriceEur": 12.5 }], "currency": "EUR" }`. `quantity` is an integer from 1 to 1000, `unitPriceEur` a number from 0 to 1,000,000, `currency` an optional three-letter uppercase code.
+- `POST /api/orders`: `{ "customerId": "cust_1", "items": [{ "name": "Pack", "quantity": 2, "unitPriceEur": 12.5 }], "currency": "EUR" }`. `customerId` has at most 100 characters, `items` 1 to 50 entries, `name` at most 200 characters, `quantity` is an integer from 1 to 1000, `unitPriceEur` a number from 0 to 1,000,000, `currency` an optional three-letter uppercase code. Other fields on the order are rejected; extra fields on an item are dropped.
 - `POST /api/outbox/poll`: optional `batchSize` (integer 1 to 100, default 10) and `leaseSeconds` (integer 1 to 300, default 5).
 - `POST /api/outbox/dead-letters/retry`: `{ "ids": ["evt_1", "evt_2"] }`, 1 to 500 non-empty ids of up to 100 characters; repeated ids count once. The response lists the ids reset to pending under `retried` and the ids that were missing or not dead-lettered under `skipped`, in request order.
 - `POST /api/outbox/retry-policy`: any of `maxAttempts` (integer 1 to 10), `backoffBaseMs` (integer 100 to 60,000) and `backoffMaxMs` (integer 100 to 600,000); at least one is required, other fields are rejected, and after merging with the current policy `backoffMaxMs` must be at least `backoffBaseMs`. Omitted fields keep their value. A rejected policy is neither applied nor saved. The browser demo follows the same rules and keeps its policy until the sample data is reset.
@@ -197,6 +214,7 @@ npm test
 
 - **Server** (Vitest and Supertest): routes and validation, transaction rollback, leasing and lease expiry, backoff timing, the retry policy (the outcome math behind the preview, validation, custom schedules and attempt limits applied by later relay cycles), dead-lettering and replay (single and batch, with request validation), the consumer inbox, a migration from a database without `available_at`, the background poller, path resolution, parity between the SQLite and in-memory stores, and the retry planner against both stores (the waits and the dead-letter point it plans are the ones they run, and a lease shorter than the planned longest attempt loses the lease of the last event in a batch).
 - **Client** (Vitest and React Testing Library): the tally, the four lanes with their row counts, the show-all toggle, the dead-letter replay, the order form, the fault simulator, its failure rate field and its retry policy form (saved policy, new schedule, rejected policy, the preview while typing and at a chosen failure rate), error handling, the refresh timer, the browser demo API, the demo bar, and the dead-letter inspector (CSV and JSON parsing with its error messages, error grouping, replay list export, the delayed release of the download URL, and batch replay with its confirmation, skipped ids and failure message).
+- **Hardening** (Supertest): security headers and the content security policy, problem+json errors and a generic 500, body size and content type, strict request shapes, rate limits and proxy settings, CORS, `/livez` and `/readyz`, the shutdown handler, JSON logs with redaction and request ids, the SQLite settings and a schema upgrade from a file made before versions existed, `Idempotency-Key`, and `ETag` with `If-Match`. On the client: error summaries that take focus, focus after a row or button goes away, a full or blocked browser store, and the request for persistent storage.
 - **Your workspace** (Vitest, React Testing Library, fake-indexeddb): the file reader (quotes, embedded commas and line breaks, byte order mark, CRLF, real line numbers, skipping and rejecting bad rows, the size limit), error normalization, grouping and search, the replay list round trip, the retry and lease planner math pinned for one policy and its lease warnings, workspace storage (revision checks, other tabs, damaged data), the import and clear confirmations, the offline cache, the update notice, and the content security policy in the built page.
 - **Accessibility** (axe-core through vitest-axe): the suite includes automated accessibility checks for the lanes, the orders and consumers panels, the fault simulator, an opened row detail, the dead-letter inspector with groups loaded, and the workspace screens (empty, import report, groups, planner with warnings), using the WCAG 2 A and AA rules. jsdom cannot compute colors, so color contrast is checked outside jsdom.
 
@@ -208,7 +226,7 @@ Tests that depend on time use fake timers; the few that wait for storage or anot
 ```bash
 docker compose up --build
 ```
-The image builds the server and the client, runs as the unprivileged `node` user and serves both on **http://localhost:4003**. The database lives in `/app/data`, which Compose mounts as a named volume. The Dockerfile is built in CI but not run there, so run the container once yourself before relying on it.
+The image builds the server and the client, runs as the unprivileged `node` user and serves both on **http://localhost:4003**. The database lives in `/app/data`, which Compose mounts as a named volume. The image has a health check on `/livez`. CI builds the image, runs it, checks `/livez`, `/readyz`, the headers and the user, then stops it with `docker stop` and checks that it exits with code 0.
 
 ### GitHub Pages
 `.github/workflows/pages.yml` builds the demo with `npm run build:pages` and deploys it with GitHub Pages when the repository is public. The base path is `/outboxrelay/`. The build adds a web app manifest, a service worker that caches the built files for offline use (the page itself is fetched from the network first), and a content security policy that allows only the site's own files.

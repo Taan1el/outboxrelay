@@ -6,8 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
+### Added
+- `/livez` (no database access) and `/readyz` (pings the database, answers 503 while shutting down). The container health check and the CI container check use them; `/api/health` is unchanged.
+- Graceful shutdown on `SIGTERM` and `SIGINT`: readiness fails, idle connections close, requests in flight finish, the relay timer stops and the database closes. After 10 seconds the rest is closed and the process exits with code 1. CI stops the container and checks the exit code.
+- JSON logs with pino: a request id on every request (a plain `X-Request-Id` is kept, otherwise one is created and returned), redaction of authorization headers, cookies, passwords, tokens and secrets, and events for startup, shutdown, rejected requests and rate limits. `LOG_LEVEL` sets the level; tests run silent.
+- Rate limits on relay cycles and batch replays, and on the other routes that change data, answering `429` with `Retry-After`. `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_EXPENSIVE_MAX` and `RATE_LIMIT_WRITE_MAX` set them.
+- `TRUST_PROXY` (a number of proxy hops) and `CORS_ORIGINS` (an explicit origin list). Both are off by default.
+- An optional `Idempotency-Key` header on `POST /api/orders`: the same key and order returns the first response, the same key with a different order returns `422`. Keys are kept for 24 hours in SQLite, in the same transaction as the order.
+- A strong `ETag` on the retry policy and an optional `If-Match` on changing or resetting it, answering `412` when the policy changed after it was read.
+- An error summary that takes focus, with a link to each field and the same text beside it, on the fault simulator forms.
+- A request for persistent browser storage after the first workspace save, with the browser's answer shown in the workspace status.
+- A message for a full browser store that says to export a backup and free space, and one for a store updated by a newer tab.
+
+### Changed
+- API errors are `application/problem+json` with `type`, `title`, `status`, `detail` and `instance`, and keep `success` and `error`. A server fault returns a generic message; the stack and the cause go to the log.
+- Request bodies must be JSON (`415`) and are limited to 64 KB (`413`). Unknown fields in a request body and unknown query parameters are rejected with `400`, and an order has limits on its customer id, item count and item names.
+- Every response carries `X-Content-Type-Options`, `Strict-Transport-Security`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`; API responses are `no-store`; the HTML the server hands out uses the same content security policy as the Pages build. CORS headers are no longer sent unless `CORS_ORIGINS` lists the origin.
+- SQLite connections set `busy_timeout` and `foreign_keys` as well as WAL and `synchronous=NORMAL`, and the schema is versioned with `user_version` (a database from before versions existed is upgraded in place).
+- The client reads `application/problem+json` errors and falls back to `detail` when a response has no `error` field.
+
 ### Fixed
 - The "Reset sample data" button and the "Source on GitHub" link in the demo bar are 44 px tall targets instead of 21 px. The bar looks the same.
+- A database file that failed to open or upgrade stayed open and locked; it is now closed.
+- Focus no longer falls back to the page after a dead letter is replayed, a notice is dismissed, "Show more" disappears, the sample replaces the empty state or "Retry" clears the load error.
+
+### Security
+- Error responses no longer carry stack traces, SQL or file paths, and an unknown API route no longer returns the default HTML page.
 
 ## [1.2.0] - 2026-12-12
 
